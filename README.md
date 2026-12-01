@@ -12,6 +12,17 @@ The source is public so the community can help, above all with **reading and wri
 
 > This is **source-available, noncommercial** software (PolyForm Noncommercial 1.0.0), not "open source" under the OSI definition. See [Licence](#licence) below.
 
+## Screenshots
+
+![Translate workspace: game files, dialogue preview, line details and the line table](docs/images/translate.png)
+
+| | |
+| --- | --- |
+| ![Dubbing: speakers, voices and the timeline](docs/images/dubbing.png) | ![Check and export: issues to review and the installer](docs/images/check-and-export.png) |
+| ![Projects](docs/images/projects.png) | ![Language picker on first start](docs/images/language-picker.png) |
+
+Screens from the app itself, running on a small sample Ren'Py game translated from English into Vietnamese.
+
 ## What Studio does
 
 | Step | What happens |

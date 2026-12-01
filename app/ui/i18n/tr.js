@@ -527,5 +527,7 @@ I18N_DICT["tr"] = {
  "đang tạo tiếng": "ses oluşturuluyor",
  "đã cài vào game": "oyuna kuruldu",
  "Nam": "Erkek",
- "Xem": "Görünüm"
+ "Xem": "Görünüm",
+ "File game": "Oyun dosyaları",
+ "Vai": "Rol"
 };

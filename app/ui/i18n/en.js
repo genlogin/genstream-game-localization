@@ -1143,7 +1143,6 @@ I18N_DICT["en"] = {
  "{0} · R thu, phím cách dừng": "{0} · R records, space stops",
  "{0} · chắc {1}%": "{0} · {1}% sure",
  "{0} · câu {1}": "{0} · line {1}",
- "{0} · {1} câu": "{0} · {1} lines",
  "{0} · {1} là {2} ({3} câu)": "{0} · {1} is {2} ({3} lines)",
  "{0} · {1} · đỉnh {2} dB": "{0} · {1} · peak {2} dB",
  "{0} đoạn": "{0} clips",
@@ -1324,5 +1323,7 @@ I18N_DICT["en"] = {
  "−16 LUFS là mức Studio dùng cho mọi câu, để các câu to nhỏ đều nhau. Câu cần nhỏ hơn hẳn (thì thầm, nói xa) thì hạ đích xuống.": "−16 LUFS is the level Studio uses for every line so they all sound equally loud. For lines that should be much quieter (whispers, distant speech), lower the target.",
  "Nam": "Male",
  "Xem": "View",
+ "File game": "Game files",
+ "Vai": "Role",
  "server giọng riêng": "Voice server"
 };

@@ -20,10 +20,10 @@ const I18N = (() => {
       const parts = k.split(/(\{\d+\})/);
       const order = [];
       const re = parts.map((p) => { const m = /^\{(\d+)\}$/.exec(p); if (m) { order.push(+m[1]); return "(.+?)"; } return reEsc(p); }).join("");
-      pats.push({ re: new RegExp("^" + re + "$", "s"), prefix: parts[0], order, out: v });
+      pats.push({ re: new RegExp("^" + re + "$", "s"), prefix: parts[0], fixed: k.replace(/\{\d+\}/g, "").length, order, out: v });
     }
-    // câu dài trước: khớp chặt hơn
-    pats.sort((a, b) => b.prefix.length - a.prefix.length);
+    // câu có nhiều chữ cố định trước: khớp chặt hơn ("{0} câu · {1} file · đã dịch {2}" trước "{0} câu {1}")
+    pats.sort((a, b) => b.fixed - a.fixed);
   }
 
   function tr(s) {

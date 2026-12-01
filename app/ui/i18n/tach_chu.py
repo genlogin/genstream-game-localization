@@ -12,7 +12,7 @@ import html, json, os, re, sys
 UI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Chữ tiếng Việt không dấu nào trên giao diện thì liệt kê ở đây
-ASCII_VI = {"Xem", "Nam"}
+ASCII_VI = {"Xem", "Nam", "File game", "Vai"}
 VI = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐÀ-Ỹ]")
 JS = ["studio.js", "chidao.js", "chinham.js", "phongthu.js", "xuonggiong.js"]
 LANGS = ["en", "id", "th", "tr"]

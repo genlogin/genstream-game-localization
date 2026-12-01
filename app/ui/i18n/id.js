@@ -527,5 +527,7 @@ I18N_DICT["id"] = {
  "đang tạo tiếng": "membuat audio",
  "đã cài vào game": "terpasang di game",
  "Nam": "Laki-laki",
- "Xem": "Tampilan"
+ "Xem": "Tampilan",
+ "File game": "File game",
+ "Vai": "Peran"
 };

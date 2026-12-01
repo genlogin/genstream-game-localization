@@ -665,13 +665,14 @@ function locEstimateSoon() {
 function renderLocStatus() {
   const x = locInfo; if (!x) return;
   const left = x.total - x.done - x.failed, e = locEst;
-  let s = x.running ? `Đang dịch: ${nf(x.done)}/${nf(x.total)} câu`
-    : `${nf(x.total)} câu` + (left > 0 ? `, còn ${nf(left)} câu chưa dịch` : x.total && !x.failed ? ", đã dịch hết" : "") + (x.failed ? `, ${nf(x.failed)} câu lỗi` : "") + (x.warn ? `, ${nf(x.warn)} câu thiếu mã` : "") + (x.approved ? `, đã duyệt ${nf(x.approved)}` : "") + ".";
-  if (!x.running && e && e.lines) s += e.problem ? ` Chưa dịch được: ${e.problem}` : ` Bấm Dịch sẽ gửi khoảng ${nf(e.chars)} ký tự tới ${e.engine}${e.ai ? " (tính tiền theo lượng chữ ở tài khoản của bạn; câu đã có trong bộ nhớ dịch không tính)" : ""}.`;
+  // Ghép từ từng câu đã có trong bảng dịch giao diện (T), vì cả câu dài thay đổi theo số liệu
+  let s = x.running ? T(`Đang dịch: ${nf(x.done)}/${nf(x.total)} câu`)
+    : T(`${nf(x.total)} câu`) + (left > 0 ? T(`, còn ${nf(left)} câu chưa dịch`) : x.total && !x.failed ? T(", đã dịch hết") : "") + (x.failed ? T(`, ${nf(x.failed)} câu lỗi`) : "") + (x.warn ? T(`, ${nf(x.warn)} câu thiếu mã`) : "") + (x.approved ? T(`, đã duyệt ${nf(x.approved)}`) : "") + ".";
+  if (!x.running && e && e.lines) s += " " + (e.problem ? T(`Chưa dịch được: ${e.problem}`) : T(`Bấm Dịch sẽ gửi khoảng ${nf(e.chars)} ký tự tới ${T(e.engine)}${e.ai ? " " + T("(tính tiền theo lượng chữ ở tài khoản của bạn; câu đã có trong bộ nhớ dịch không tính)") : ""}.`));
   $("loc-status").textContent = s;
   $("sb-prog").firstElementChild.style.width = Math.round((x.done / Math.max(1, x.total)) * 100) + "%";
   $("sb-count").textContent = `${nf(x.done)} / ${nf(x.total)} câu`;
-  $("sb-model").textContent = projSet ? `Model dịch: ${projSet.engine_label}` : "";
+  $("sb-model").textContent = projSet ? T(`Model dịch: ${T(projSet.engine_label)}`) : "";
 }
 function renderLocBar() {
   const x = locInfo;
@@ -837,7 +838,7 @@ function renderQa() {
 const QA_WHY = { todo: () => "Chưa dịch", err: () => "Model trả lỗi, chưa có bản dịch", warn: (r) => "Thiếu mã " + (r.missing || []).join(" "), long: () => "Có thể tràn khung", mixed: () => "Cùng câu gốc, nhiều bản dịch", same: () => "Giống hệt bản gốc", addr: (r) => "Dùng \u201c" + (r.addr || []).join(", ") + "\u201d", review: () => "Chưa duyệt" };
 function renderQaRows() {
   const name = (QA.find((q) => q[0] === qaCat) || [])[1] || "";
-  $("qa-list-sum").textContent = name ? `${name} · ${nf(qaTotal)} câu` : "";
+  $("qa-list-sum").textContent = name ? `${T(name)} · ${T(`${nf(qaTotal)} câu`)}` : "";
   const cls = QA_BLOCK.includes(qaCat) ? "bad" : "warn";
   $("qa-rows").innerHTML = `<div class="srow qlrow hd"><span>#</span><span>File</span><span>Câu gốc</span><span>Bản dịch</span><span>Vấn đề</span><span></span></div>`
     + (qaRows.length ? qaRows.map((r) => `<div class="srow qlrow${r.i === qaCur ? " cur" : ""}" data-i="${r.i}"><span class="n">${r.i + 1}</span><span class="f" title="${esc(r.file)}">${esc(baseName(r.file))}</span><span class="s">${esc(r.src)}</span><span>${esc(r.dst)}</span><span class="w ${cls}">${esc(QA_WHY[qaCat] ? QA_WHY[qaCat](r) : "")}</span><button class="ib" title="Mở câu này ở Việt hoá để sửa"><svg class="i"><use href="#i-open"/></svg></button></div>`).join("")
@@ -1135,8 +1136,8 @@ const toneOptions = (inherit) => (inherit ? `<option value="">${inherit}</option
 const speedOptions = () => DUB_SPEEDS.map((v) => `<option value="${v}">${v === 1 ? "Bình thường" : (v < 1 ? "Chậm " : "Nhanh ") + Math.round(Math.abs(v - 1) * 100) + "%"}</option>`).join("");
 const nearSpeed = (v) => String(DUB_SPEEDS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 1));
 const nearVol = (v) => String([100, 85, 70, 50].reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 100));
-const toneName = (t) => (DUB_TONES.find((x) => x[0] === t) || DUB_TONES[0])[1].toLowerCase();
-const speakerName = (s) => s || "Lời dẫn";
+const toneName = (t) => T((DUB_TONES.find((x) => x[0] === t) || DUB_TONES[0])[1]).toLowerCase();
+const speakerName = (s) => s || T("Lời dẫn");
 const AVA = ["#8ec5ff", "#ffb3d1", "#ffd98a", "#d5b3ff", "#a8e6c1", "#ffc09a", "#9fe3e6", "#c9cbd3"];
 function avaColor(s) { if (!s) return AVA[7]; let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AVA[h % 7]; }
 const avaHtml = (s, cls) => `<span class="av${cls ? " " + cls : ""}" style="background:${avaColor(s)}">${esc((speakerName(s).trim()[0] || "?").toUpperCase())}</span>`;
@@ -1340,7 +1341,7 @@ function renderCastWho() {
   if (!d) { box.innerHTML = `<div class="empty">Mở Bảng phân vai ở dưới rồi chọn một câu để xem ai nói câu đó và đổi vai.</div>`; return; }
   const l = d.line, [by] = CAST_BY[l.by] || CAST_BY.none, busy = !!(locInfo && locInfo.dubbing) || !!(castSum && castSum.running);
   const names = ["", ...castNames];
-  box.innerHTML = `<div class="who">${l.by === "none" ? `<span class="av lg" style="background:#6b5a2a">?</span>` : avaHtml(l.speaker, "lg")}<div><b>${l.by === "none" ? "Chưa rõ ai nói" : esc(speakerName(l.speaker))} · câu ${nf(l.i + 1)}</b><small>${by} · chắc ${l.conf}%</small></div></div>
+  box.innerHTML = `<div class="who">${l.by === "none" ? `<span class="av lg" style="background:#6b5a2a">?</span>` : avaHtml(l.speaker, "lg")}<div><b>${l.by === "none" ? "Chưa rõ ai nói" : esc(speakerName(l.speaker))} · ${T(`Câu ${nf(l.i + 1)}`)}</b><small>${by} · chắc ${l.conf}%</small></div></div>
     <div class="why">${l.why.map((w) => `<span><svg class="i"><use href="#i-${l.conf >= 85 ? "check" : "info"}"/></svg>${esc(w)}</span>`).join("")}</div>
     <div class="h">Quanh câu này</div>
     <div class="ctx">${d.around.map((a) => `<div class="${a.i === l.i ? "cur" : ""}"><b>${a.i === l.i && l.by === "none" ? "?" : esc(speakerName(a.speaker)) + (a.sure ? "" : "?")}</b>${esc(a.dst || a.src)}${a.dst ? `<small>${esc(a.src)}</small>` : ""}</div>`).join("")}</div>
@@ -1982,7 +1983,7 @@ function dubWhoHtml(c) {
   const cast = castOf(c.speaker), st = (cast && cast.style) || (dubInfo ? dubInfo.default_style : { tone: "" });
   const tone = dubLine && dubLine.dub.opt.tone ? dubLine.dub.opt.tone : st.tone;
   const sub = c.state === 0 ? "Chưa dịch" : c.state === 1 ? "Không lồng tiếng" : `${voiceName(c.voice)} · ${toneName(tone)} · ${c.est ? "khoảng " : ""}${secs(c.ms)}`;
-  return `<div class="who">${avaHtml(c.speaker, "lg")}<div><b>${esc(speakerName(c.speaker))} · câu ${nf(tlCur + 1)}</b><small>${esc(sub)}</small></div></div>`;
+  return `<div class="who">${avaHtml(c.speaker, "lg")}<div><b>${esc(speakerName(c.speaker))} · ${T(`Câu ${nf(tlCur + 1)}`)}</b><small>${esc(sub)}</small></div></div>`;
 }
 function renderDubText() {
   const c = tlClip(), box = $("dub-r-text");

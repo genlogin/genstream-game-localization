@@ -12,6 +12,17 @@ Mã nguồn được công khai để cộng đồng cùng làm, nhất là ph�
 
 > Đây là phần mềm **công khai mã nguồn, cấm dùng thương mại** (PolyForm Noncommercial 1.0.0), không phải "mã nguồn mở" theo định nghĩa OSI. Xem [Giấy phép](#giấy-phép) ở cuối trang.
 
+## Ảnh chụp
+
+![Không gian Việt hoá: file game, xem trước khung thoại, chi tiết câu và bảng câu](docs/images/translate.png)
+
+| | |
+| --- | --- |
+| ![Lồng tiếng: người nói, giọng và dòng thời gian](docs/images/dubbing.png) | ![Kiểm tra và xuất: việc cần xem và bộ cài](docs/images/check-and-export.png) |
+| ![Danh sách dự án](docs/images/projects.png) | ![Chọn ngôn ngữ khi mở app lần đầu](docs/images/language-picker.png) |
+
+Ảnh chụp từ chính app, giao diện tiếng Anh, trên một game Ren'Py mẫu nhỏ dịch từ tiếng Anh sang tiếng Việt.
+
 ## Studio làm được gì
 
 | Bước | Việc |
