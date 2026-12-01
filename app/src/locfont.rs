@@ -16,7 +16,7 @@ pub struct FontOpt {
     /// Kiểu dáng (phông có sẵn) hoặc tên file (phông tự thêm)
     style: String,
     builtin: bool,
-    /// Các chữ tiếng Việt phông không có (rỗng = đủ dấu)
+    /// Các chữ của ngôn ngữ dự án dịch sang mà phông không có (rỗng = đủ)
     missing: String,
 }
 
@@ -56,10 +56,13 @@ fn fonts_info(app: &AppHandle) -> Result<FontsInfo, String> {
     with(app, |p, _| {
         let dir = font_dir(&p.id);
         let plan = &p.settings.font;
-        let mut list: Vec<FontOpt> = fonts::BUILTIN.iter().map(|b| FontOpt { id: b.id.into(), name: b.name.into(), style: b.style.into(), builtin: true, missing: String::new() }).collect();
+        // Chữ còn thiếu tính theo ngôn ngữ dự án dịch sang
+        let lang = loc::target_of(p);
+        let mut list: Vec<FontOpt> = fonts::BUILTIN.iter().map(|b| FontOpt { id: b.id.into(), name: b.name.into(), style: b.style.into(), builtin: true, missing: fonts::missing_for(b.data, lang) }).collect();
         list.extend(fonts::imported(&dir).into_iter().map(|(id, c)| {
             let file = id.trim_start_matches("file:").to_string();
-            FontOpt { name: if c.family.is_empty() { file.clone() } else { c.family }, style: file, id, builtin: false, missing: c.missing }
+            let missing = std::fs::read(dir.join(&file)).map(|d| fonts::missing_for(&d, lang)).unwrap_or(c.missing);
+            FontOpt { name: if c.family.is_empty() { file.clone() } else { c.family }, style: file, id, builtin: false, missing }
         }));
         let game_fonts = match p.kind {
             EngineKind::Renpy => loc::renpy::fonts(&p.content_dir().join("game")).into_iter().map(|f| GameFont { choice: plan.per.get(&f).cloned().unwrap_or_default(), font: f }).collect(),

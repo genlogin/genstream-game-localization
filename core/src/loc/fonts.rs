@@ -29,7 +29,25 @@ pub const BUILTIN: &[Builtin] = &[
     Builtin { id: "patrick-hand", name: "Patrick Hand", style: "Viết tay", file: "PatrickHand-Regular.ttf", data: include_bytes!("../../assets/fonts/PatrickHand-Regular.ttf") },
     Builtin { id: "vt323", name: "VT323", style: "Điểm ảnh, game cổ", file: "VT323-Regular.ttf", data: include_bytes!("../../assets/fonts/VT323-Regular.ttf") },
     Builtin { id: "bangers", name: "Bangers", style: "Truyện tranh, tiêu đề", file: "Bangers-Regular.ttf", data: include_bytes!("../../assets/fonts/Bangers-Regular.ttf") },
+    Builtin { id: THAI, name: "Sarabun", style: "Không chân, có chữ Thái", file: "Sarabun-Regular.ttf", data: include_bytes!("../../assets/fonts/Sarabun-Regular.ttf") },
 ];
+
+/// Phông có đủ chữ Thái (cùng chữ Latin, tiếng Việt, tiếng Thổ Nhĩ Kỳ): mặc định cho dự án dịch sang tiếng Thái
+pub const THAI: &str = "sarabun";
+
+/// Phông mặc định khi tạo dự án dịch sang một ngôn ngữ ("" = phông mặc định chung)
+pub fn default_for(lang: &str) -> &'static str {
+    if lang == "th" { THAI } else { "" }
+}
+
+/// Các chữ của ngôn ngữ đích mà phông không có (rỗng = đủ). File không đọc được thì coi như thiếu hết.
+pub fn missing_for(data: &[u8], lang: &str) -> String {
+    let need = crate::config::needed_chars(lang);
+    match ttf_parser::Face::parse(data, 0) {
+        Ok(face) => need.chars().filter(|c| face.glyph_index(*c).is_none()).collect(),
+        Err(_) => need.to_string(),
+    }
+}
 
 /// Lựa chọn phông của một dự án. Chuỗi lựa chọn: "" (mặc định), mã phông có sẵn, hoặc "file:<tên file>" cho phông tự thêm.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -180,6 +198,17 @@ pub fn valid(dir: &Path, choice: &str, allow_keep: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thai_projects_get_a_font_with_thai_letters() {
+        let b = builtin(default_for("th")).unwrap();
+        for lang in ["th", "vi", "tr"] {
+            assert_eq!(missing_for(b.data, lang), "", "{} thiếu chữ {lang}", b.name);
+        }
+        assert_eq!(default_for("vi"), "");
+        assert!(!missing_for(builtin(DEFAULT).unwrap().data, "th").is_empty());
+        assert_eq!(missing_for(builtin(DEFAULT).unwrap().data, "tr"), "");
+    }
 
     #[test]
     fn every_builtin_font_has_all_vietnamese_marks() {

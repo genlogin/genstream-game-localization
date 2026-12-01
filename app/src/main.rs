@@ -95,10 +95,11 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
 /// Ngôn ngữ cho ô chọn "Dịch từ" / "Sang"
 #[tauri::command]
 fn languages() -> serde_json::Value {
-    use gentrans_core::config::{LANGUAGES, TARGETS};
+    use gentrans_core::config::{LANGUAGES, TARGETS, UI_LANGS};
     serde_json::json!({
         "sources": LANGUAGES.iter().map(|(k, l, _)| (k, l)).collect::<Vec<_>>(),
         "targets": TARGETS,
+        "ui": UI_LANGS,
     })
 }
 

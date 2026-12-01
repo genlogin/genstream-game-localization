@@ -127,10 +127,16 @@ pub fn note(p: &Project, u: &Unit) -> String {
 
 /// Đại từ dùng sai trong bản dịch của câu này
 pub fn wrong_in(p: &Project, u: &Unit) -> Vec<String> {
-    if u.dst.is_empty() {
+    // Danh sách đại từ để soát chỉ có cho tiếng Việt
+    if u.dst.is_empty() || !vi_target(p) {
         return vec![];
     }
     of(p, u).map(|(_, a)| wrong(a, &u.dst)).unwrap_or_default()
+}
+
+/// Dự án dịch sang tiếng Việt (dự án cũ chưa ghi ngôn ngữ đích đều là tiếng Việt)
+pub fn vi_target(p: &Project) -> bool {
+    p.settings.dst_lang.is_empty() || p.settings.dst_lang == "vi"
 }
 
 /// Vị trí các câu dùng sai xưng hô

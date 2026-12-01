@@ -177,11 +177,15 @@ pub struct Settings {
     pub pak_key: String,
     /// Cách xưng hô theo nhân vật: tên người nói -> tự xưng, gọi người đối diện, giọng điệu
     pub address: std::collections::BTreeMap<String, address::Address>,
+    /// Ngôn ngữ gốc của game (mã trong `config::LANGUAGES`, "auto" = tự nhận biết). Trống: theo thiết lập chung.
+    pub src_lang: String,
+    /// Ngôn ngữ dịch và lồng tiếng sang (mã trong `config::TARGETS`). Trống: theo thiết lập chung (dự án tạo trước khi có mục này).
+    pub dst_lang: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { engine: None, style: None, glossary: Default::default(), use_common: true, font: Default::default(), pak_key: String::new(), address: Default::default() }
+        Self { engine: None, style: None, glossary: Default::default(), use_common: true, font: Default::default(), pak_key: String::new(), address: Default::default(), src_lang: String::new(), dst_lang: String::new() }
     }
 }
 
@@ -205,6 +209,11 @@ fn yes() -> bool {
 pub struct OutFile {
     pub rel: String,
     pub data: Vec<u8>,
+}
+
+/// Ngôn ngữ đích ghi vào bản vá. Dự án tạo trước khi có mục ngôn ngữ đều là tiếng Việt.
+pub fn target_of(p: &Project) -> &str {
+    if crate::config::is_target(&p.settings.dst_lang) { &p.settings.dst_lang } else { "vi" }
 }
 
 pub fn projects_dir() -> PathBuf {
@@ -267,8 +276,21 @@ impl Project {
             c.glossary.clear();
         }
         c.glossary.extend(self.settings.glossary.clone());
+        if !self.settings.src_lang.is_empty() {
+            c.translate.source_lang = self.settings.src_lang.clone();
+        }
+        if crate::config::is_target(&self.settings.dst_lang) {
+            c.translate.target_lang = self.settings.dst_lang.clone();
+        }
+        // Lồng tiếng đọc bằng đúng ngôn ngữ đã dịch sang
+        c.tts.lang = c.translate.target_lang.clone();
         c.memory_key = format!("du-an-{}", self.id);
         c
+    }
+
+    /// Ngôn ngữ dịch sang của dự án (theo thiết lập chung nếu dự án chưa chọn)
+    pub fn target(&self, base: &crate::config::Config) -> String {
+        if crate::config::is_target(&self.settings.dst_lang) { self.settings.dst_lang.clone() } else { base.translate.target_lang.clone() }
     }
 
     /// Số nhân vật có lời thoại
@@ -530,6 +552,19 @@ mod tests {
         // Dự án cũ không có mục settings vẫn mở được
         let old: Project = serde_json::from_str(r#"{"id":"o","name":"O","kind":"renpy","root":"/o"}"#).unwrap();
         assert!(old.settings.use_common && old.settings.engine.is_none());
+        // Ngôn ngữ: dự án cũ (chưa ghi ngôn ngữ) theo thiết lập chung khi dịch, các phần theo ngôn ngữ coi là tiếng Việt
+        assert_eq!((old.target(&cfg).as_str(), target_of(&old)), ("vi", "vi"));
+        cfg.translate.target_lang = "id".into();
+        assert_eq!(old.config(&cfg).tts.lang, "id");
+        // Dự án dịch sang tiếng Thái: dịch và đọc tiếng Thái dù thiết lập chung là ngôn ngữ khác
+        p.settings.src_lang = "ja".into();
+        p.settings.dst_lang = "th".into();
+        let c = p.config(&cfg);
+        assert_eq!((c.translate.source_lang.as_str(), c.translate.target_lang.as_str(), c.tts.lang.as_str()), ("ja", "th", "th"));
+        assert_eq!((p.target(&cfg).as_str(), target_of(&p)), ("th", "th"));
+        // Mã lạ trong file dự án không làm hỏng: coi như chưa đặt
+        p.settings.dst_lang = "xx".into();
+        assert_eq!(target_of(&p), "vi");
     }
 
     #[test]

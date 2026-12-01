@@ -158,6 +158,11 @@
         <!-- Cài đặt -->
         <section class="page" id="p-settings">
           <div class="col grow narrow">
+            <div class="h">Ngôn ngữ</div>
+            <div class="card list">
+              <div class="r"><svg class="i"><use href="#i-languages"/></svg><span class="lbl">Ngôn ngữ của Studio<small>Menu, nút và thông báo</small></span><select id="ui-lang" translate="no"></select></div>
+              <div class="r"><svg class="i"><use href="#i-globe"/></svg><span class="lbl">Dịch game sang<small>Ngôn ngữ mặc định cho dự án mới. Mỗi dự án đổi được khi tạo.</small></span><select id="set-dst"></select></div>
+            </div>
             <div class="h">Lưu trữ</div>
             <div class="card list">
               <div class="r"><svg class="i"><use href="#i-folder"/></svg><span class="lbl">Nơi lưu dự án, tiếng đã tạo và bộ nhớ dịch<small id="st-dir"></small></span><button class="btn small" id="st-open">Mở thư mục</button></div>
@@ -467,8 +472,11 @@
 
     <div class="menu" id="menu" hidden></div>
     <div id="dropveil"><div><svg class="i"><use href="#i-folder"/></svg><b>Thả thư mục game để tạo dự án</b></div></div>
+    <!-- Lần đầu mở Studio: chọn ngôn ngữ giao diện, rồi ngôn ngữ thường dịch game sang -->
+    <div id="first" hidden></div>
     <div id="toast"></div>
   </div>
+  <script src="i18n.js"></script>
   <script src="studio.js"></script>
   <script src="phongthu.js"></script>
   <script src="chidao.js"></script>

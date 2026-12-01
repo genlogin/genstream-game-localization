@@ -399,6 +399,11 @@ pub struct NewProject {
     dub: bool,
     voice: String,
     keep_original: bool,
+    /// Ngôn ngữ gốc của game và ngôn ngữ dịch sang. Trống: theo thiết lập chung lúc tạo.
+    #[serde(default)]
+    src_lang: String,
+    #[serde(default)]
+    dst_lang: String,
 }
 
 /// Mã dự án chưa ai dùng, đặt theo tên
@@ -423,6 +428,11 @@ pub fn loc_create(app: AppHandle, new: NewProject) -> Result<Info, String> {
     p.settings.engine = new.engine;
     p.settings.style = new.style.filter(|s| !s.is_empty());
     p.settings.use_common = new.use_common;
+    // Ghi hẳn ngôn ngữ vào dự án, để đổi ngôn ngữ mặc định sau này không làm đổi dự án đã tạo
+    let base = app.state::<AppState>().cfg.lock().unwrap().translate.clone();
+    p.settings.src_lang = if new.src_lang.is_empty() { base.source_lang } else { new.src_lang };
+    p.settings.dst_lang = if gentrans_core::config::is_target(&new.dst_lang) { new.dst_lang } else { base.target_lang };
+    p.settings.font.main = loc::fonts::default_for(&p.settings.dst_lang).into();
     p.dub.include = new.dub && loc::dub::supported(p.kind);
     if !new.voice.is_empty() && new.voice != loc::dub::GOOGLE {
         p.dub.default_voice = new.voice;
@@ -561,6 +571,9 @@ pub struct SettingsInfo {
     /// Model sẽ dùng khi bấm Dịch (đã tính cả thiết lập chung)
     engine_label: String,
     common_glossary: usize,
+    /// Ngôn ngữ gốc và ngôn ngữ dịch sang đang thực dùng (đã tính thiết lập chung)
+    source: String,
+    target: String,
 }
 
 fn settings_info(app: &AppHandle) -> Result<SettingsInfo, String> {
@@ -570,7 +583,8 @@ fn settings_info(app: &AppHandle) -> Result<SettingsInfo, String> {
         gentrans_core::config::TranslateEngine::Auto => gentrans_core::translate::resolve_auto(&c.translate),
         e => e,
     };
-    with(app, |p, _| Ok(SettingsInfo { settings: p.settings.clone(), engine_label: crate::engine_label(engine).to_string(), common_glossary }))
+    let (source, target) = (c.translate.source_lang.clone(), c.translate.target_lang.clone());
+    with(app, |p, _| Ok(SettingsInfo { settings: p.settings.clone(), engine_label: crate::engine_label(engine).to_string(), common_glossary, source, target }))
 }
 
 #[tauri::command]

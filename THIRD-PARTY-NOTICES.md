@@ -16,6 +16,7 @@ Noncommercial licence does not apply to them.
 | Be Vietnam Pro | | SIL OFL 1.1 | https://github.com/bettergui/BeVietnamPro | `core/assets/fonts/LICENSE-BeVietnamPro.txt` |
 | Lora | | SIL OFL 1.1 | https://github.com/cyrealtype/Lora-Cyrillic | `core/assets/fonts/LICENSE-Lora.txt` |
 | Bangers | | SIL OFL 1.1 | https://github.com/googlefonts/bangers | `core/assets/fonts/LICENSE-Bangers.txt` |
+| Sarabun | The Sarabun Project Authors (Cadson Demak) | SIL OFL 1.1 | https://github.com/cadsondemak/Sarabun | `core/assets/fonts/LICENSE-Sarabun.txt` |
 | Patrick Hand | | SIL OFL 1.1 | https://fonts.google.com/specimen/Patrick+Hand | `core/assets/fonts/LICENSE-PatrickHand.txt` |
 | VT323 | | SIL OFL 1.1 | https://fonts.google.com/specimen/VT323 | `core/assets/fonts/LICENSE-VT323.txt` |
 | Lucide icons | | ISC | https://github.com/lucide-icons/lucide | `app/ui/LICENSE-lucide.txt` |

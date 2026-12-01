@@ -110,7 +110,8 @@ listen("ask-quit", async () => {
 });
 
 const LABELS = { auto: "Tự chọn", google: "Google Dịch", gemini: "Gemini", claude: "Claude", groq: "Groq", deepl: "DeepL", openai: "OpenAI / Ollama", backend: "Backend riêng" };
-function engineName(e) { return e === "auto" ? `Tự chọn (${LABELS[autoPick()]})` : LABELS[e] || e; }
+// Tên engine đã dịch sẵn theo ngôn ngữ giao diện, vì tên này hay nằm giữa một câu khác
+function engineName(e) { return e === "auto" ? T(`Tự chọn (${T(LABELS[autoPick()])})`) : T(LABELS[e] || e); }
 
 // ---- model ----
 const ENGINES = [
@@ -180,6 +181,8 @@ function renderModel() {
   $("t-style").value = t.style;
   $("src-lang").value = t.source_lang;
   $("dst-lang").value = t.target_lang;
+  $("set-dst").value = t.target_lang;
+  $("ui-lang").value = cfg.ui_lang || I18N.lang;
   $$("#p-model .list").forEach((l) => { let first = true; $$(":scope > .r", l).forEach((r) => { r.classList.toggle("first", first && !r.hidden); if (!r.hidden) first = false; }); });
 }
 $("engines").addEventListener("click", (ev) => {
@@ -219,7 +222,7 @@ $("t-reflect").onchange = () => { cfg.translate.reflect = $("t-reflect").checked
 $("t-fallback").onchange = () => { cfg.translate.fallback_to_google = $("t-fallback").checked; saveSoon(); };
 $("t-style").addEventListener("change", () => { cfg.translate.style = $("t-style").value; saveSoon(); });
 $("src-lang").addEventListener("change", () => { cfg.translate.source_lang = $("src-lang").value; saveSoon(); });
-$("dst-lang").addEventListener("change", () => { cfg.translate.target_lang = cfg.tts.lang = $("dst-lang").value; saveSoon(); });
+$("dst-lang").addEventListener("change", () => { cfg.translate.target_lang = cfg.tts.lang = $("dst-lang").value; $("set-dst").value = cfg.translate.target_lang; saveSoon(); });
 $("b-url").addEventListener("change", async () => {
   cfg.backend.url = $("b-url").value.trim(); saveSoon();
   $("check-result").textContent = "Đang kiểm tra...";
@@ -255,7 +258,9 @@ let locView = "text", dubInfo = null, dubVoices = null;
 let locInfo = null, locList = [], locRows = [], locTotal = 0, locBusy = false;
 let locHome = true, locFile = "", locFiles = [], locCur = null, locDetail = null, locPicked = new Set(), locAnchor = null, locSide = "line";
 const locCancelled = (e) => String(e) === "Đã huỷ";
-const nf = (n) => Number(n || 0).toLocaleString("vi-VN");
+// Số viết theo ngôn ngữ giao diện (1.234 ở tiếng Việt, 1,234 ở tiếng Anh)
+const numLocale = () => (I18N.lang === "vi" ? "vi-VN" : I18N.lang);
+const nf = (n) => Number(n || 0).toLocaleString(numLocale());
 // Dự án có không gian Lồng tiếng: game chèn được tiếng lồng, hoặc game thay tiếng gốc (Unreal)
 const dubCan = (x) => !!(x && (x.dub_supported || x.voice_swap));
 const baseName = (f) => String(f).split("/").pop();
@@ -451,7 +456,7 @@ function renderFonts() {
     ${fontTypeHtml(f)}`;
 }
 // Cỡ chữ, giãn dòng, giãn chữ so với game gốc
-const fontKern = (k) => (k / 10).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fontKern = (k) => (k / 10).toLocaleString(numLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 function fontTypeHtml(f) {
   if (!f.can_size) return "";
   const sl = (id, label, min, max, step, val, text, on, tip) => `<label class="ftype${on ? "" : " off"}" title="${esc(tip)}"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"${on ? "" : " disabled"} /><b>${text}</b></label>`;
@@ -2212,7 +2217,7 @@ $("loc-name-btn").onclick = () => locInfo && renameProject(locInfo);
 let wiz = null;
 const WIZ_STEPS = ["Chọn game", "Kiểm tra", "Thiết lập"];
 function openWizard(path) {
-  wiz = { step: 1, path: "", probe: null, error: "", busy: false, name: "", engine: "", style: "", use_common: true, dub: true, voice: "google", keep: true };
+  wiz = { step: 1, path: "", probe: null, error: "", busy: false, name: "", engine: "", style: "", use_common: true, dub: true, voice: "google", keep: true, src: cfg.translate.source_lang, dst: cfg.translate.target_lang };
   $("wiz").hidden = false;
   renderWizard();
   if (path) wizProbe(path);
@@ -2250,9 +2255,9 @@ function renderWizard() {
   } else if (w.step === 2) {
     const checks = [
       p.problem ? wizCheck(false, "Chưa lấy được chữ từ game", esc(p.problem)) : p.lines ? wizCheck(true, "Đọc được chữ của game", `${nf(p.files)} ${p.kind === "unity" ? "bảng chữ" : "file"}, ${nf(p.lines)} câu`) : wizCheck(false, "Chưa đọc được câu nào từ file của game", p.kind === "unity" ? "Chữ sẽ được thu lúc chơi, xem ghi chú bên dưới" : ""),
-      p.dub_supported ? wizCheck(true, "Lồng tiếng được", "Tiếng Việt phát cùng lúc câu thoại hiện ra") : wizCheck(false, `Chưa lồng tiếng được cho game ${esc(p.engine)}`, "Dự án vẫn dịch chữ và xuất bộ cài được"),
-      p.kind === "unreal" ? "" : wizCheck(true, "Font của game sẽ được thay bằng font có dấu tiếng Việt", "Tắt được trong thiết lập dự án"),
-      p.voiced ? wizCheck(false, `${nf(p.voiced)} câu của game đã có tiếng gốc`, "Bạn chọn giữ tiếng gốc hay thay bằng tiếng Việt ở bước sau") : "",
+      p.dub_supported ? wizCheck(true, "Lồng tiếng được", "Tiếng đọc phát cùng lúc câu thoại hiện ra") : wizCheck(false, `Chưa lồng tiếng được cho game ${esc(p.engine)}`, "Dự án vẫn dịch chữ và xuất bộ cài được"),
+      p.kind === "unreal" ? "" : wizCheck(true, "Phông của game sẽ được thay bằng phông có đủ chữ của ngôn ngữ dịch sang", "Tắt được trong thiết lập dự án"),
+      p.voiced ? wizCheck(false, `${nf(p.voiced)} câu của game đã có tiếng gốc`, "Bạn chọn giữ tiếng gốc hay thay bằng tiếng đọc mới ở bước sau") : "",
       ...p.notes.map((n) => wizCheck(false, esc(n))),
       p.existing ? wizCheck(false, `Thư mục này đã có dự án “${esc(p.existing[1])}”`, `Bạn vẫn tạo thêm dự án mới được, hoặc <a id="wiz-open">mở dự án đó</a>`) : "",
     ].join("");
@@ -2262,16 +2267,21 @@ function renderWizard() {
     foot = `<span class="sp"></span><button class="btn" id="wiz-back">Quay lại</button><button class="btn primary" id="wiz-next">Tiếp tục</button>`;
   } else {
     const eff = w.engine || cfg.translate.engine;
-    const engOpts = `<option value="">Theo mặc định (${esc(engineName(cfg.translate.engine))})</option>` + ENGINES.filter(([id]) => id !== "auto").map(([id, , name]) => `<option value="${id}"${w.engine === id ? " selected" : ""}>${esc(name)}${ready(id) ? "" : " (chưa có key)"}</option>`).join("");
+    const engOpts = `<option value="">Theo mặc định (${esc(engineName(cfg.translate.engine))})</option>` + ENGINES.filter(([id]) => id !== "auto").map(([id, , name]) => `<option value="${id}"${w.engine === id ? " selected" : ""}>${esc(T(name))}${ready(id) ? "" : " " + T("(chưa có key)")}</option>`).join("");
     const defStyle = (stylesList.find(([k]) => k === cfg.translate.style) || ["", cfg.translate.style])[1];
     const styleOpts = `<option value="">Theo mặc định (${esc(defStyle)})</option>` + stylesList.map(([k, l]) => `<option value="${k}"${w.style === k ? " selected" : ""}>${esc(l)}</option>`).join("");
     const voices = dubVoices || [{ id: "google", name: "Google (miễn phí, một giọng nữ)", group: "google" }];
     const nGloss = Object.keys(cfg.glossary || {}).length;
-    body = `<div class="form"><label class="w2">Tên dự án<input type="text" id="wiz-name" value="${esc(w.name)}" maxlength="80" /></label>
+    const tInfo = TARGET_INFO[w.dst] || { tags: [] };
+    body = `<div class="wlang"><label>Game đang ở<select id="wiz-src">${langLists.sources.map(([k, l]) => `<option value="${k}"${k === w.src ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <span class="ar"><svg class="i"><use href="#i-chev"/></svg></span>
+        <label>Dịch và lồng tiếng sang<select id="wiz-dst">${langLists.targets.map(([k, l]) => `<option value="${k}"${k === w.dst ? " selected" : ""}>${esc(T(l))}${k === cfg.translate.target_lang ? " " + T("(mặc định)") : ""}</option>`).join("")}</select></label>
+        ${tInfo.tags.length ? `<p class="lv">${tInfo.tags.map(langTag).join("")}${tInfo.note ? `<span>${esc(tInfo.note)}</span>` : ""}</p>` : ""}</div>
+      <div class="form"><label class="w2">Tên dự án<input type="text" id="wiz-name" value="${esc(w.name)}" maxlength="80" /></label>
       <label>Model dịch<select id="wiz-engine">${engOpts}</select></label><label>Phong cách dịch<select id="wiz-style">${styleOpts}</select></label></div>
       ${ready(eff) ? "" : `<div class="note err"><svg class="i"><use href="#i-warn"/></svg><span>${esc(LABELS[eff] || eff)} chưa có API key. Bạn vẫn tạo dự án được, nhập key ở trang Model dịch trước khi bấm Dịch.</span></div>`}
-      <label class="swrow"><div>Dùng từ điển chung<small>${nGloss ? `${nf(nGloss)} từ trong từ điển chung được áp dụng cho dự án này` : "Từ điển chung đang trống"}. Từ điển riêng của dự án thêm sau trong dự án.</small></div><input type="checkbox" class="switch" id="wiz-common"${w.use_common ? " checked" : ""} /></label>
-      ${p.dub_supported ? `<label class="swrow"><div>Lồng tiếng Việt cho game này<small>Tắt thì bộ cài chỉ có chữ. Bật lại được bất cứ lúc nào.</small></div><input type="checkbox" class="switch" id="wiz-dub"${w.dub ? " checked" : ""} /></label>
+      <label class="swrow"><div>Dùng từ điển chung<small>${T(nGloss ? `${nf(nGloss)} từ trong từ điển chung được áp dụng cho dự án này` : "Từ điển chung đang trống")}${T(". Từ điển riêng của dự án thêm sau trong dự án.")}</small></div><input type="checkbox" class="switch" id="wiz-common"${w.use_common ? " checked" : ""} /></label>
+      ${p.dub_supported ? `<label class="swrow"><div>Lồng tiếng cho game này<small>Tắt thì bộ cài chỉ có chữ. Bật lại được bất cứ lúc nào.</small></div><input type="checkbox" class="switch" id="wiz-dub"${w.dub ? " checked" : ""} /></label>
       <div class="swrow${w.dub ? "" : " off"}"><div>Giọng mặc định<small>Giọng cho nhân vật chưa được gán giọng riêng</small></div><select id="wiz-voice"${w.dub ? "" : " disabled"}>${voices.map((v) => `<option value="${esc(v.id)}"${w.voice === v.id ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select><button class="btn ico" id="wiz-hear" title="Nghe thử giọng này"${w.dub ? "" : " disabled"}><svg class="i"><use href="#i-play"/></svg></button></div>
       ${p.voiced && p.kind === "renpy" ? `<label class="swrow${w.dub ? "" : " off"}"><div>Giữ tiếng gốc ở ${nf(p.voiced)} câu game đã có tiếng<small>Chỉ lồng tiếng Việt cho câu chưa có tiếng</small></div><input type="checkbox" class="switch" id="wiz-keep"${w.keep ? " checked" : ""}${w.dub ? "" : " disabled"} /></label>` : ""}` : ""}
       <div class="est"><span>Sẽ dịch <b>${nf(p.lines)} câu</b>, khoảng <b>${nf(p.chars)} ký tự</b> gửi tới ${esc(engineName(eff))}</span>${p.dub_supported && w.dub ? `<span>Lời thoại để đọc: khoảng <b>${nf(p.dialogue_chars)} ký tự</b></span>` : ""}</div>`;
@@ -2285,7 +2295,7 @@ async function wizCreate() {
   if (!w || w.busy) return;
   w.busy = true; renderWizard();
   try {
-    const info = await invoke("loc_create", { new: { path: w.path, name: w.name, engine: w.engine || null, style: w.style || null, use_common: w.use_common, dub: w.dub, voice: w.voice, keep_original: w.dub && w.keep && !!w.probe.voiced } });
+    const info = await invoke("loc_create", { new: { path: w.path, name: w.name, engine: w.engine || null, style: w.style || null, use_common: w.use_common, dub: w.dub, voice: w.voice, keep_original: w.dub && w.keep && !!w.probe.voiced, src_lang: w.src, dst_lang: w.dst } });
     closeWizard();
     locHome = false; locSetInfo(info, true); loadProjSettings();
     toast(info.total ? `Đã tạo dự án ${info.name} với ${nf(info.total)} câu` : `Đã tạo dự án ${info.name}. Xem tab Dự án để biết cách lấy chữ.`);
@@ -2312,6 +2322,8 @@ $("wiz").addEventListener("change", (e) => {
   else if (t.id === "wiz-dub") wiz.dub = t.checked;
   else if (t.id === "wiz-voice") wiz.voice = t.value;
   else if (t.id === "wiz-keep") wiz.keep = t.checked;
+  else if (t.id === "wiz-src") wiz.src = t.value;
+  else if (t.id === "wiz-dst") wiz.dst = t.value;
   else return;
   renderWizard();
 });
@@ -2342,7 +2354,7 @@ async function loadProjSettings() {
 function projSettingsHtml() {
   const ps = projSet; if (!ps) return "";
   const s = ps.settings;
-  const engOpts = `<option value="">Theo mặc định</option>` + ENGINES.filter(([id]) => id !== "auto").map(([id, , name]) => `<option value="${id}"${s.engine === id ? " selected" : ""}>${esc(name)}${ready(id) ? "" : " (chưa có key)"}</option>`).join("");
+  const engOpts = `<option value="">Theo mặc định</option>` + ENGINES.filter(([id]) => id !== "auto").map(([id, , name]) => `<option value="${id}"${s.engine === id ? " selected" : ""}>${esc(T(name))}${ready(id) ? "" : " " + T("(chưa có key)")}</option>`).join("");
   const styleOpts = `<option value="">Theo mặc định</option>` + stylesList.map(([k, l]) => `<option value="${k}"${s.style === k ? " selected" : ""}>${esc(l)}</option>`).join("");
   const own = Object.keys(s.glossary || {}).length;
   return `<div class="box"><b>Thiết lập dịch</b>
@@ -2606,17 +2618,95 @@ let studioFeatures = {};
   stylesList = await rawInvoke("styles");
   $("t-style").innerHTML = stylesList.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
   const langs = await rawInvoke("languages");
+  langLists = langs;
   const opts = (list) => list.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
   $("src-lang").innerHTML = opts(langs.sources);
   $("dst-lang").innerHTML = opts(langs.targets);
+  $("set-dst").innerHTML = opts(langs.targets);
+  $("ui-lang").innerHTML = (langs.ui || []).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
   presets = await rawInvoke("openai_presets");
   $("oa-preset").innerHTML = presets.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
   cfg = await rawInvoke("get_config");
+  if (cfg.ui_lang) await I18N.use(cfg.ui_lang);
   fillAll();
   loadStorage();
   go("projects");
   mcpCatchUp();
+  if (!cfg.ui_lang) openFirst();
 })();
+
+// ---- ngôn ngữ: lần đầu mở Studio, và mục Ngôn ngữ trong Cài đặt ----
+let langLists = { sources: [], targets: [], ui: [] };
+// Tên tiếng Anh của từng ngôn ngữ giao diện (hiện dưới tên viết bằng chính ngôn ngữ đó)
+const UI_EN = { en: "English", vi: "Vietnamese", id: "Indonesian", th: "Thai", tr: "Turkish" };
+// Ngôn ngữ dịch sang: Studio làm được tới đâu với từng ngôn ngữ
+const TARGET_INFO = {
+  vi: { native: "Tiếng Việt", tags: ["full"], note: "Phông có dấu, cách xưng hô theo nhân vật, soát đại từ" },
+  en: { native: "English", tags: ["dub"], note: "" },
+  id: { native: "Bahasa Indonesia", tags: ["dub"], note: "" },
+  th: { native: "ไทย", tags: ["dub", "font"], note: "Dự án mới tự dùng phông Sarabun có chữ Thái" },
+  tr: { native: "Türkçe", tags: ["dub"], note: "" },
+};
+function langTag(k) {
+  return { full: `<span class="t ok"><svg class="i"><use href="#i-check"/></svg>Đầy đủ</span>`, dub: `<span class="t"><svg class="i"><use href="#i-mic"/></svg>Dịch và lồng tiếng</span>`, font: `<span class="t ok"><svg class="i"><use href="#i-type"/></svg>Có phông chữ Thái</span>` }[k];
+}
+function targetName(code) { return (langLists.targets.find(([k]) => k === code) || [code, code])[1]; }
+// Đoán ngôn ngữ giao diện theo máy: máy tiếng Việt, Indonesia, Thái, Thổ Nhĩ Kỳ thì dùng ngôn ngữ đó, còn lại tiếng Anh
+function guessUiLang() {
+  const l = (navigator.language || "en").toLowerCase().slice(0, 2);
+  return UI_EN[l] ? l : "en";
+}
+let first = null;
+function openFirst() {
+  const ui = guessUiLang();
+  first = { step: 1, ui, dst: ui === "en" ? "vi" : ui, src: cfg.translate.source_lang || "auto" };
+  if (first.dst === "en") first.dst = "vi";
+  I18N.use(ui);
+  $("first").hidden = false;
+  renderFirst();
+}
+function renderFirst() {
+  const f = first;
+  const steps = `<ol><li class="${f.step > 1 ? "done" : "on"}"><em>${f.step > 1 ? `<svg class="i"><use href="#i-check"/></svg>` : "1"}</em>Ngôn ngữ của Studio</li><li class="${f.step === 2 ? "on" : ""}"><em>2</em>Dịch game sang</li></ol>`;
+  const side = `<aside><div class="logo"><span class="m"><svg class="i"><use href="#i-languages"/></svg></span><div><b>Genstream</b><small>STUDIO</small></div></div>
+    <div class="hi"><b>Chào mừng tới Genstream Studio</b>Dịch và lồng tiếng game sang ngôn ngữ của bạn. Chọn hai mục là xong.</div>${steps}<span class="grow"></span>
+    <p class="note2"><svg class="i"><use href="#i-settings"/></svg><span>Đổi lại được trong Cài đặt, mục Ngôn ngữ.</span></p></aside>`;
+  let main;
+  if (f.step === 1) {
+    main = `<h1>Chọn ngôn ngữ của Studio</h1><p class="sub">Menu, nút và thông báo sẽ dùng ngôn ngữ này.</p>
+      <div class="langs">${langLists.ui.map(([k, n]) => `<button class="lg${k === f.ui ? " on" : ""}" data-ui="${k}">${k === f.ui ? `<span class="ck"><svg class="i"><use href="#i-check"/></svg></span>` : ""}<b translate="no">${esc(n)}</b><small translate="no">${UI_EN[k] || ""}</small></button>`).join("")}</div>
+      <p class="more">Chưa có ngôn ngữ của bạn? Dịch giao diện là việc đóng góp dễ nhất trên GitHub.</p>
+      <footer><small>Bước 1 trên 2</small><span class="sp"></span><button class="btn primary" id="first-next">Tiếp tục<svg class="i"><use href="#i-chev"/></svg></button></footer>`;
+  } else {
+    const tiles = langLists.targets.map(([k]) => { const x = TARGET_INFO[k] || { native: k, tags: [] };
+      return `<button class="lg${k === f.dst ? " on" : ""}" data-dst="${k}">${k === f.dst ? `<span class="ck"><svg class="i"><use href="#i-check"/></svg></span>` : ""}<b translate="no">${esc(x.native)}</b><small>${esc(targetName(k))}</small><span class="lv">${x.tags.map(langTag).join("")}</span></button>`; }).join("");
+    const note = (TARGET_INFO[f.dst] || {}).note;
+    main = `<h1>Bạn thường dịch game sang ngôn ngữ nào?</h1><p class="sub">Dự án mới sẽ dịch và lồng tiếng sang ngôn ngữ này. Mỗi dự án đổi được khi tạo.</p>
+      <div class="langs">${tiles}</div>
+      ${note ? `<p class="more"><svg class="i"><use href="#i-info"/></svg>${note}</p>` : ""}
+      <label class="fsrc"><span>Game thường ở ngôn ngữ</span><select id="first-src">${langLists.sources.map(([k, l]) => `<option value="${k}"${k === f.src ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <footer><button class="btn" id="first-back"><svg class="i mirror"><use href="#i-chev"/></svg>Quay lại</button><small>Bước 2 trên 2</small><span class="sp"></span><button class="btn primary" id="first-done">Bắt đầu dùng Studio<svg class="i"><use href="#i-chev"/></svg></button></footer>`;
+  }
+  $("first").innerHTML = `<div class="fc">${side}<main>${main}</main></div>`;
+}
+$("first").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || !first) return;
+  if (b.dataset.ui) { first.ui = b.dataset.ui; await I18N.use(first.ui); renderFirst(); }
+  else if (b.dataset.dst) { first.dst = b.dataset.dst; renderFirst(); }
+  else if (b.id === "first-next") { first.step = 2; renderFirst(); }
+  else if (b.id === "first-back") { first.step = 1; renderFirst(); }
+  else if (b.id === "first-done") {
+    cfg.ui_lang = first.ui;
+    cfg.translate.target_lang = cfg.tts.lang = first.dst;
+    cfg.translate.source_lang = first.src;
+    try { await invoke("save_config", { config: cfg }); } catch (err) { toast(String(err)); return; }
+    $("first").hidden = true; first = null;
+    fillAll();
+  }
+});
+$("first").addEventListener("change", (e) => { if (e.target.id === "first-src" && first) first.src = e.target.value; });
+$("ui-lang").addEventListener("change", async () => { cfg.ui_lang = $("ui-lang").value; await I18N.use(cfg.ui_lang); saveSoon(); });
+$("set-dst").addEventListener("change", () => { cfg.translate.target_lang = cfg.tts.lang = $("set-dst").value; $("dst-lang").value = cfg.translate.target_lang; saveSoon(); });
 
 // ---- App AI làm việc qua cổng MCP: giao diện đi theo ----
 // AI mở hoặc tạo dự án: vào bàn làm việc của dự án đó

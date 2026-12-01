@@ -11,6 +11,11 @@ pub const COLLECT_PORT: u16 = 47820;
 pub const CONFIG_FILE: &str = "BepInEx/config/AutoTranslatorConfig.ini";
 pub const TEXT_DIR: &str = "BepInEx/Translation/vi/Text";
 pub const TEXT_FILE: &str = "BepInEx/Translation/vi/Text/GentransVietHoa.txt";
+
+/// File bản dịch XUnity cho một ngôn ngữ đích (XUnity đọc thư mục theo mã `Language` trong cấu hình)
+pub fn text_file_for(lang: &str) -> String {
+    if lang == "vi" { TEXT_FILE.into() } else { format!("BepInEx/Translation/{lang}/Text/GentransTranslation.txt") }
+}
 /// Nguồn "thu lúc chơi" của một câu
 pub const RUNTIME: &str = "Thu lúc chơi";
 /// Nguồn "đọc từ file dữ liệu của game" của một câu
@@ -104,13 +109,18 @@ fn pages(s: &str) -> Vec<&str> {
 }
 
 /// Cấu hình XUnity. `collect`: gửi chữ tới Studio để dịch và thu; không thì chỉ dùng file bản dịch (để phát hành).
-pub fn config(collect: bool, from_lang: &str, tmp_font: Option<&str>, replace_font: bool) -> String {
+pub fn config(collect: bool, from_lang: &str, lang: &str, tmp_font: Option<&str>, replace_font: bool) -> String {
     let endpoint = if collect { "CustomTranslate" } else { "" };
     // Giới hạn của XUnity: tối đa 1000; bản phát hành không được quá 400
     let max = if collect { 1000 } else { 200 };
-    let font = if replace_font { "Arial" } else { "" };
+    // Arial của Windows đủ dấu tiếng Việt và chữ Thổ Nhĩ Kỳ nhưng không có chữ Thái; Tahoma có cả chữ Thái
+    let font = match (replace_font, lang) {
+        (false, _) => "",
+        (true, "th") => "Tahoma",
+        (true, _) => "Arial",
+    };
     format!(
-        "[Service]\r\nEndpoint={endpoint}\r\nFallbackEndpoint=\r\n\r\n[General]\r\nLanguage=vi\r\nFromLanguage={from_lang}\r\n\r\n[Behaviour]\r\nMaxCharactersPerTranslation={max}\r\nOverrideFont={font}\r\nOverrideFontTextMeshPro=\r\nFallbackFontTextMeshPro={tmp}\r\n\r\n[Custom]\r\nUrl=http://127.0.0.1:{COLLECT_PORT}/translate\r\n",
+        "[Service]\r\nEndpoint={endpoint}\r\nFallbackEndpoint=\r\n\r\n[General]\r\nLanguage={lang}\r\nFromLanguage={from_lang}\r\n\r\n[Behaviour]\r\nMaxCharactersPerTranslation={max}\r\nOverrideFont={font}\r\nOverrideFontTextMeshPro=\r\nFallbackFontTextMeshPro={tmp}\r\n\r\n[Custom]\r\nUrl=http://127.0.0.1:{COLLECT_PORT}/translate\r\n",
         tmp = if replace_font { tmp_font.unwrap_or("") } else { "" }
     )
 }
@@ -253,9 +263,11 @@ fn files(p: &Project, from_lang: &str, collect: bool) -> Result<Vec<OutFile>, St
         return Err(format!("Game Unity bản IL2CPP: Studio chưa có sẵn công cụ nạp cho loại này. Còn thiếu: {}. Bấm \"Thêm file zip\" và chọn file đã tải.", missing.join("; ")));
     }
     let font = tmp_font(&out);
-    out.retain(|f| f.rel != CONFIG_FILE && f.rel != TEXT_FILE);
-    out.push(OutFile { rel: CONFIG_FILE.into(), data: config(collect, from_lang, font.as_deref(), p.replace_font).into_bytes() });
-    out.push(OutFile { rel: TEXT_FILE.into(), data: text_file(&p.units).into_bytes() });
+    let lang = crate::loc::target_of(p);
+    let text = text_file_for(lang);
+    out.retain(|f| f.rel != CONFIG_FILE && f.rel != text);
+    out.push(OutFile { rel: CONFIG_FILE.into(), data: config(collect, from_lang, lang, font.as_deref(), p.replace_font).into_bytes() });
+    out.push(OutFile { rel: text, data: text_file(&p.units).into_bytes() });
     Ok(out)
 }
 
@@ -348,6 +360,16 @@ pub fn add_runtime(p: &mut Project, src: &str) -> usize {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn language_of_the_patch() {
+        assert_eq!(text_file_for("vi"), TEXT_FILE);
+        assert_eq!(text_file_for("th"), "BepInEx/Translation/th/Text/GentransTranslation.txt");
+        let c = config(false, "en", "tr", None, true);
+        assert!(c.contains("Language=tr\r\n") && c.contains("FromLanguage=en\r\n") && c.contains("OverrideFont=Arial\r\n"));
+        assert!(config(false, "en", "th", None, true).contains("OverrideFont=Tahoma\r\n"));
+        assert!(config(false, "en", "vi", None, false).contains("OverrideFont=\r\n"));
+    }
 
     #[test]
     fn text_format() {

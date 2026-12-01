@@ -294,7 +294,25 @@ pub const LANGUAGES: &[(&str, &str, &str)] = &[
 ];
 
 /// Ngôn ngữ đích chọn được: (mã, tên)
-pub const TARGETS: &[(&str, &str)] = &[("vi", "Tiếng Việt"), ("en", "Tiếng Anh")];
+pub const TARGETS: &[(&str, &str)] = &[("vi", "Tiếng Việt"), ("en", "Tiếng Anh"), ("id", "Tiếng Indonesia"), ("th", "Tiếng Thái"), ("tr", "Tiếng Thổ Nhĩ Kỳ")];
+
+/// Ngôn ngữ giao diện của Studio: (mã, tên viết bằng chính ngôn ngữ đó)
+pub const UI_LANGS: &[(&str, &str)] = &[("en", "English"), ("vi", "Tiếng Việt"), ("id", "Bahasa Indonesia"), ("th", "ไทย"), ("tr", "Türkçe")];
+
+/// Chữ riêng của một ngôn ngữ đích mà phông phải có (rỗng: chữ Latin thường là đủ)
+pub fn needed_chars(lang: &str) -> &'static str {
+    match lang {
+        "vi" => "ăâđêôơưĂÂĐÊÔƠƯáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ",
+        "tr" => "çÇğĞıİöÖşŞüÜ",
+        "th" => "กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮะัาำิีึืุู฿เแโใไๅๆ็่้๊๋์ํ๐๑๒๓๔๕๖๗๘๙",
+        _ => "",
+    }
+}
+
+/// Mã ngôn ngữ đích hợp lệ
+pub fn is_target(code: &str) -> bool {
+    TARGETS.iter().any(|(c, _)| *c == code)
+}
 
 /// Tên tiếng Việt của một mã ngôn ngữ (cho lời nhắc AI và giao diện)
 pub fn language_name(code: &str) -> &'static str {
@@ -525,6 +543,8 @@ pub struct Config {
     pub glossary: BTreeMap<String, String>,
     /// Phiên bản cấu hình (0 = bản 0.5 trở về trước)
     pub rev: u32,
+    /// Ngôn ngữ giao diện (mã trong `UI_LANGS`). Rỗng: chưa chọn, Studio hỏi ở lần mở đầu tiên.
+    pub ui_lang: String,
     /// Mã bộ nhớ dịch ép dùng (Studio: mỗi dự án Việt hoá một bộ nhớ riêng). Không lưu ra file.
     #[serde(skip)]
     pub memory_key: String,
