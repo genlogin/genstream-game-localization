@@ -75,9 +75,9 @@ Code comments are in Vietnamese. Issues and pull requests in English are welcome
 
 | | Today | Planned |
 | --- | --- | --- |
-| Interface language | Vietnamese | Language picker on first start: English, Vietnamese, then more. Translating the interface is an easy first contribution. |
-| Target language (translate and dub into) | Vietnamese and English | Any language the chosen AI translation and voice services support, picked per project. |
-| Language-aware checks | Vietnamese: font coverage of tone marks, per-character forms of address, pronoun check | The same checks for other languages (for example Thai, Korean, Japanese, Chinese scripts). |
+| Interface language | Picked on first start, changeable in Settings: English and Vietnamese (complete), Indonesian, Thai and Turkish (main screens; the rest shows in English) | Finish Indonesian, Thai and Turkish, then Arabic. Translating the interface is an easy first contribution: see `app/ui/i18n/`. |
+| Target language (translate and dub into) | Vietnamese, English, Indonesian, Thai, Turkish, picked per project | More languages the AI translation and voice services support. |
+| Language-aware checks | Vietnamese: font coverage of tone marks, per-character forms of address, pronoun check. Thai: projects default to the bundled Sarabun font. Every target: font check for missing letters | Forms of address and pronoun checks for other languages. |
 
 The source language can be any language the translation service reads; most games are translated from English.
 

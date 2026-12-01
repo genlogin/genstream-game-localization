@@ -73,9 +73,9 @@ Linux cần thêm `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev` để dựng
 
 | | Hiện nay | Sắp làm |
 | --- | --- | --- |
-| Ngôn ngữ giao diện | Tiếng Việt | Chọn ngôn ngữ khi mở app lần đầu: tiếng Anh, tiếng Việt, rồi thêm dần. Dịch giao diện là việc đóng góp dễ nhất để bắt đầu. |
-| Ngôn ngữ đích (dịch và lồng tiếng sang) | Tiếng Việt và tiếng Anh | Mọi ngôn ngữ mà dịch vụ dịch và giọng đọc AI đã chọn hỗ trợ, chọn riêng cho từng dự án. |
-| Kiểm tra theo ngôn ngữ | Tiếng Việt: phông đủ dấu, xưng hô theo nhân vật, soát đại từ | Kiểm tra tương tự cho ngôn ngữ khác (như chữ Thái, Hàn, Nhật, Trung). |
+| Ngôn ngữ giao diện | Chọn khi mở app lần đầu, đổi được trong Cài đặt: tiếng Anh và tiếng Việt (đầy đủ), tiếng Indonesia, Thái, Thổ Nhĩ Kỳ (màn hình chính; phần còn lại hiện tiếng Anh) | Dịch nốt Indonesia, Thái, Thổ Nhĩ Kỳ, rồi tới tiếng Ả Rập. Dịch giao diện là việc đóng góp dễ nhất để bắt đầu: xem `app/ui/i18n/`. |
+| Ngôn ngữ đích (dịch và lồng tiếng sang) | Tiếng Việt, Anh, Indonesia, Thái, Thổ Nhĩ Kỳ, chọn riêng cho từng dự án | Thêm ngôn ngữ mà dịch vụ dịch và giọng đọc AI hỗ trợ. |
+| Kiểm tra theo ngôn ngữ | Tiếng Việt: phông đủ dấu, xưng hô theo nhân vật, soát đại từ. Tiếng Thái: dự án mới dùng sẵn phông Sarabun. Mọi ngôn ngữ: kiểm tra phông thiếu chữ | Xưng hô và soát đại từ cho ngôn ngữ khác. |
 
 Ngôn ngữ gốc có thể là bất kỳ ngôn ngữ nào dịch vụ dịch đọc được; phần lớn game dịch từ tiếng Anh.
 
