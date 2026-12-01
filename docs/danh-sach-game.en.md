@@ -9,14 +9,14 @@ Users and contributors keep this list up to date together. Each row is a game tr
 ## Columns
 
 - **Module**: the folder in `core/src/engines/` that handles the game, with its main reader/writer file.
-- **Lines**: how many lines Studio reads (game version at test time, English if the game has it).
+- **Lines**: how many lines Studio reads (game version at test time, English if the game has it). Tests so far were done translating into Vietnamese; if you test another target language, say which in the pull request.
 - **Translation**: `Yes` means Studio reads the text and writes a patch. `Yes (key)` means the game's packages are encrypted and the user pastes the game's AES key.
 - **Dubbing**:
-  - `Add voice`: Studio adds Vietnamese voice to a game with no voice.
-  - `Replace voice`: Studio replaces the characters' original voice with Vietnamese.
+  - `Add voice`: Studio adds translated voice to a game with no voice.
+  - `Replace voice`: Studio replaces the characters' original voice with the translated one.
   - `No`: Studio translates the text only for now.
 - **Tested**:
-  - `In game`: patch installed, game opened, Vietnamese text or voice seen.
+  - `In game`: patch installed, game opened, translated text or voice seen.
   - `File`: text read, patch written and read back correctly, game not opened.
   - `Read`: text read only, writing not tried yet.
 
@@ -116,7 +116,7 @@ If you tried a game with Studio (with or without new code), add a row to **Games
 
 1. Keep the table sorted by game name (A to Z) and use the official name from Steam or the publisher.
 2. Give the module that handled the game, the line count Studio reports (in **Studio kiểm tra game** or the project's line count), and the game version in the pull request description.
-3. Be honest about the test level: write `In game` only if you opened the game and saw Vietnamese text or voice. Attach a screenshot to the pull request.
+3. Be honest about the test level: write `In game` only if you opened the game and saw the translated text or voice. Attach a screenshot to the pull request.
 4. Never commit game data (text, audio, `.pak` files, AES keys); see the rules in [CONTRIBUTING.en.md](../CONTRIBUTING.en.md).
 
 If you write a new module (a format Studio could not read before):

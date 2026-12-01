@@ -2,7 +2,7 @@
 
 [Tiếng Việt, full version](huong-dan-su-dung.md)
 
-The app's interface is in Vietnamese. This page names each screen in Vietnamese with its English meaning, so you can find your way. The full screen-by-screen guide is in Vietnamese.
+The app's interface is in Vietnamese for now (an interface language picker is planned). This page names each screen in Vietnamese with its English meaning, so you can find your way. The full screen-by-screen guide is in Vietnamese.
 
 ## Home
 

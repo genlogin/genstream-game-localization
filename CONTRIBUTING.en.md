@@ -37,7 +37,7 @@ To survey a real game library: `GENTRANS_PROBE_ALL=<steamapps/common folder> car
 4. **Engines never write to the game folder** while detecting or extracting. Only the installer writes, and it always backs up first.
 5. **No `match` on the game type outside the engine folder**. Engine-specific behaviour goes in that engine's `impl Engine`; the rest of Studio asks `caps()` or calls contract methods.
 6. Follow the style of the file you edit (lines up to about 200 characters, Vietnamese comments). The repository is not `cargo fmt`-formatted yet, so do not send formatting-only pull requests. Do not add new `cargo build` warnings.
-7. User-facing text is Vietnamese with full diacritics, in complete sentences that say what happened and what to do next. If you cannot write Vietnamese, write English and say so in the pull request; a maintainer will translate.
+7. User-facing text is Vietnamese with full diacritics for now (an interface language picker is planned; new strings will then also need English), in complete sentences that say what happened and what to do next. If you cannot write Vietnamese, write English and say so in the pull request; a maintainer will translate.
 
 ## Pull requests
 

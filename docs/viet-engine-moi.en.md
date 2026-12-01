@@ -152,7 +152,7 @@ The tests check: the right engine detects the game (and no other engine claims i
 ## 6. Open a pull request
 
 - Title: "Godot engine: read and write .translation files".
-- Update the "Supported games" table in `README.md` and `README.en.md`.
+- Update the "Supported games" table in `README.md` and `README.vi.md`.
 - Add the games your module opens to the [games list](danh-sach-game.en.md) and the Vietnamese list [danh-sach-game.md](danh-sach-game.md), following the steps at the end of that page.
 - Add any new dependency to `THIRD-PARTY-NOTICES.md`.
 - Accept the CLA when the bot asks.

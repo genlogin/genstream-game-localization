@@ -152,7 +152,7 @@ Bộ test kiểm tra: nhận đúng engine (và engine khác không nhận nhầ
 ## 6. Gửi pull request
 
 - Tên: "Engine Godot: đọc và ghi file .translation".
-- Cập nhật bảng "Game nào làm được" trong `README.md` và `README.en.md`.
+- Cập nhật bảng "Game nào làm được" / "Supported games" trong `README.md` và `README.vi.md`.
 - Thêm các game module mở được vào [danh sách game](danh-sach-game.md) và bản tiếng Anh [danh-sach-game.en.md](danh-sach-game.en.md), theo hướng dẫn cuối trang đó.
 - Thêm thư viện mới (nếu có) vào `THIRD-PARTY-NOTICES.md`.
 - Đồng ý CLA khi bot hỏi.

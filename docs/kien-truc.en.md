@@ -27,7 +27,7 @@ flowchart TB
 | `core/src/engines/testkit.rs` | Conformance tests and hand-written sample games every engine must pass. |
 | `core/src/loc/mod.rs` | Shared types (`Project`, `Unit`, `Detected`, `OutFile`), detection, extraction, patch building, protecting game codes during translation. |
 | `core/src/loc/installer.rs` | Installs a patch into the game (with backup, reversible) and packs the zip installer; scripts `install.ps1`, `install.sh`. |
-| `core/src/loc/dub.rs`, `casting.rs`, `voicemap.rs` | Dubbing, speaker assignment, matching Vietnamese audio to original clips. |
+| `core/src/loc/dub.rs`, `casting.rs`, `voicemap.rs` | Dubbing, speaker assignment, matching translated audio to original clips. |
 | `core/src/loc/recording.rs`, `recfx.rs`, `direct.rs` | Recording booth, take processing, AI voice direction. |
 | `core/src/loc/qa.rs`, `compare.rs`, `address.rs`, `fonts.rs` | Pre-export checks, comparing two game versions, forms of address, fonts. |
 | `core/src/translate.rs`, `memory.rs`, `text.rs` | Translation services and models, translation memory, glossary. |

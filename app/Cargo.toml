@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Genstream Studio - Việt hoá và lồng tiếng game"
+description = "Genstream Studio - dịch, Việt hoá và lồng tiếng game bằng AI (game localization and dubbing)"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

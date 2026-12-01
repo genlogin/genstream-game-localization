@@ -1,7 +1,7 @@
-# Thông tin repo trên GitHub (điền khi tạo repo)
+# Thông tin repo trên GitHub (điền tay trong mục About)
 
 Mô tả (About):
-Việt hoá game và lồng tiếng Việt bằng AI: dịch game, lồng tiếng, làm bộ cài cho Ren'Py, RPG Maker, Unity, Unreal. Vietnamese game translation & dubbing tool.
+Translate, localize and dub games with AI: Ren'Py, RPG Maker, Unity, Unreal. Text translation, AI voice dubbing and patch installers. Dịch game, Việt hoá và lồng tiếng bằng AI.
 
 Topics:
-game-translation, game-localization, localization, translation-tool, viet-hoa, vietnamese, vietnamese-translation, renpy, rpg-maker, unity, unreal-engine, dubbing, tts, text-to-speech, voice-cloning, ai-translation, mcp, tauri, rust
+game-translation, game-localization, localization, translation-tool, game-mod, fan-translation, ai-translation, dubbing, ai-dubbing, tts, text-to-speech, renpy, rpg-maker, unity, unreal-engine, viet-hoa, vietnamese, mcp, tauri, rust
