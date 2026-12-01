@@ -1,0 +1,32 @@
+name: Xin hỗ trợ game / Game support request
+description: Game bạn muốn Việt hoá mà Studio chưa đọc được / A game Studio cannot read yet
+labels: ["engine-moi"]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Tên game và phiên bản / Game name and version
+      placeholder: "Vd. Hollow Knight 1.5.78 (Steam)"
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Engine (nếu biết) / Engine (if known)
+      placeholder: "Unity, Unreal 5.3, Godot 4, RE Engine, không rõ..."
+  - type: textarea
+    id: studio
+    attributes:
+      label: Studio báo gì khi Tạo dự án / What Studio reports on Create project
+      description: Chép thông báo, hoặc kết quả mục "Studio kiểm tra game" nếu có.
+  - type: textarea
+    id: tree
+    attributes:
+      label: Cây thư mục cài game / Install folder tree
+      description: Chỉ tên file và kích thước (`tree /f` trên Windows, `ls -R` trên macOS). KHÔNG đính kèm file game. / Names and sizes only. Do NOT attach game files.
+      render: text
+  - type: textarea
+    id: notes
+    attributes:
+      label: Bạn biết thêm gì / Anything else
+      description: Công cụ mod đã có cho game này, chữ nằm ở file nào, game có mã hoá không...

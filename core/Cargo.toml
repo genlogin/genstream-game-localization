@@ -1,0 +1,51 @@
+[package]
+name = "gentrans-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Lõi Studio: dự án, dịch, lồng tiếng, đọc ghi dữ liệu game"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+reqwest.workspace = true
+web-time = "1"
+regex = "1"
+unicode-normalization = "0.1"
+dirs = "6"
+base64 = "0.22"
+aes = "0.8"
+flate2 = "1"
+sha1 = "0.10"
+# Giải nén Oodle (Kraken, Mermaid...) cho gói .pak của Unreal: bản viết lại mã nguồn mở, giấy phép MIT
+oozextract = { version = "0.5", default-features = false }
+# Chuyển tiếng Vorbis của Wwise (.wem) về Ogg chuẩn: BSD-3-Clause
+ww2ogg = "0.1"
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Giải nén LZMA cho gói AssetBundle của Unity: MIT
+lzma-rs = "0.3"
+# Giải nén LZX cho file .xnb của XNA/MonoGame (Stardew Valley): MIT hoặc Apache-2.0
+lzxd = "0.2"
+# Phòng thu: biến đổi Fourier để lọc ồn và co giãn tiếng (MIT hoặc Apache-2.0), mã hoá MP3 viết thuần Rust (Apache-2.0)
+rustfft = "6"
+rusty_mp3 = "=1.0.5"
+# Giải nén zstd (gói .pak của RE Engine): bản viết thuần Rust, MIT
+ruzstd = "0.8"
+
+# TLS: Windows/macOS dùng TLS có sẵn của hệ điều hành; Linux (chạy test) dùng rustls;
+# trình duyệt (WebAssembly) dùng fetch nên không cần.
+[target.'cfg(all(not(windows), not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
+reqwest = { workspace = true, features = ["rustls-tls"] }
+
+[target.'cfg(windows)'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

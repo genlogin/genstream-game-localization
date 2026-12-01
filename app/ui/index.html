@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Genstream Studio</title>
+  <!-- Genstream Studio: màn hình chính (dự án, giọng đọc, model dịch, từ điển chung, cài đặt) và bàn làm việc của một dự án. -->
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="xuonggiong.css" />
+  <link rel="stylesheet" href="phongthu.css" />
+</head>
+<body>
+  <script src="icons.js"></script>
+  <div id="app" class="home">
+    <!-- Thanh tiêu đề: tên app; khi mở dự án thì thêm tên dự án, các không gian làm việc và nút xuất -->
+    <header id="top" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region><span class="mark"><svg class="i"><use href="#i-logo"/></svg></span><div data-tauri-drag-region><b>Genstream</b><small>STUDIO</small></div></div>
+      <!-- Thanh menu: mọi tính năng đều có một chỗ ở đây, kèm phím tắt -->
+      <nav id="mbar"></nav>
+      <!-- Ba không gian làm việc của một dự án -->
+      <span class="sp" data-tauri-drag-region></span>
+      <div class="wsp" id="loc-tabs" hidden><button data-v="text" class="on"><svg class="i"><use href="#i-languages"/></svg>Việt hoá</button><button data-v="dub"><svg class="i"><use href="#i-mic"/></svg>Lồng tiếng <em id="loc-dub-count"></em></button><button data-v="qa"><svg class="i"><use href="#i-package"/></svg>Kiểm tra và xuất <em class="w" id="loc-qa-count"></em></button></div>
+      <span class="sp" data-tauri-drag-region></span>
+      <div class="proj" id="top-proj" hidden>
+        <button class="ib" id="loc-back" title="Về màn hình dự án"><svg class="i"><use href="#i-home"/></svg></button>
+        <button class="pname" id="loc-name-btn" title="Bấm để đổi tên dự án"><b id="loc-name"></b><svg class="i"><use href="#i-pencil"/></svg></button>
+        <small id="loc-engine"></small>
+        <span class="saved" id="saved"><svg class="i"><use href="#i-check"/></svg><span>Đã lưu</span></span>
+      </div>
+      <div class="acts" id="top-acts" hidden>
+        <button class="btn" id="loc-uninstall" hidden title="Gỡ bản Việt hoá khỏi game trên máy này, trả lại file gốc"><svg class="i"><use href="#i-trash"/></svg>Gỡ</button>
+        <button class="btn" id="loc-install" title="Chép bản dịch vào game trên máy này để chơi thử. File gốc được sao lưu, gỡ ra được."><svg class="i"><use href="#i-download"/></svg>Cài thử</button>
+        <button class="btn primary" id="loc-export" title="Đóng thành file zip để gửi cho người chơi"><svg class="i"><use href="#i-upload"/></svg>Xuất bộ cài</button>
+      </div>
+      <div class="wc" id="wc"><button id="w-min" title="Thu nhỏ"><svg class="i"><use href="#i-min"/></svg></button><button id="w-max" title="Phóng to"><svg class="i"><use href="#i-max"/></svg></button><button id="w-close" title="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+    </header>
+
+    <!-- Màn hình chính -->
+    <div id="home">
+      <aside id="rail">
+        <button class="new" id="rail-new"><svg class="i"><use href="#i-plus"/></svg>Tạo dự án</button>
+        <nav id="nav">
+          <button data-p="projects" class="on"><svg class="i"><use href="#i-game"/></svg>Dự án<em id="nav-count"></em></button>
+          <button data-p="voices"><svg class="i"><use href="#i-mic"/></svg>Giọng đọc</button>
+          <button data-p="lab" class="vs-only"><svg class="i"><use href="#i-wave"/></svg>Xưởng giọng</button>
+          <button data-p="model"><svg class="i"><use href="#i-sparkles"/></svg>Model dịch</button>
+          <button data-p="glossary"><svg class="i"><use href="#i-book"/></svg>Từ điển chung</button>
+          <span class="grow"></span>
+          <button data-p="settings"><svg class="i"><use href="#i-settings"/></svg>Cài đặt</button>
+        </nav>
+        <div class="ver" id="ver">Genstream Studio</div>
+      </aside>
+      <main id="pages">
+        <!-- Dự án -->
+        <section class="page on" id="p-projects">
+          <div class="hero">
+            <button class="act main" id="hero-new"><span class="ic"><svg class="i"><use href="#i-plus"/></svg></span><div><b>Tạo dự án</b><span>Chọn thư mục cài game để bắt đầu Việt hoá và lồng tiếng</span></div></button>
+            <div class="act drop" id="hero-drop"><span class="ic"><svg class="i"><use href="#i-folder"/></svg></span><div><b>Kéo thả thư mục game vào đây</b><span>Studio tự nhận loại game</span><div class="eng"><span class="tag">Ren'Py</span><span class="tag">RPG Maker MV/MZ</span><span class="tag">Unity</span><span class="tag">Unreal</span></div></div></div>
+          </div>
+          <div class="phead" id="proj-head"><h2>Dự án gần đây<span id="proj-n"></span></h2><span class="sp"></span>
+            <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="proj-q" placeholder="Tìm dự án" /></label>
+            <select id="proj-sort" title="Sắp xếp"><option value="recent">Mới sửa trước</option><option value="name">Theo tên</option><option value="least">Dịch ít nhất trước</option><option value="most">Dịch nhiều nhất trước</option></select>
+            <div class="seg" id="proj-view"><button data-m="grid" class="on" title="Dạng lưới"><svg class="i"><use href="#i-grid"/></svg></button><button data-m="list" title="Dạng danh sách"><svg class="i"><use href="#i-list"/></svg></button></div></div>
+          <div class="scroll grow" id="proj-scroll"><div id="proj-grid" class="grid"></div>
+            <div id="proj-empty" hidden>
+              <div class="phead"><h2>Bắt đầu thế nào</h2></div>
+              <div class="steps3"><div><em>1</em><b>Tạo dự án từ thư mục game</b><span>Studio đọc hết chữ trong game ra thành bảng câu. File gốc của game không bị sửa.</span></div>
+                <div><em>2</em><b>Dịch và lồng tiếng</b><span>Dịch bằng AI rồi sửa tay, chọn giọng cho từng nhân vật, nghe và chỉnh từng câu.</span></div>
+                <div><em>3</em><b>Xuất bộ cài</b><span>Một file zip gửi cho người chơi. Chạy một file là game có tiếng Việt, gỡ cũng một file.</span></div></div>
+              <div class="none"><svg class="i"><use href="#i-game"/></svg><b>Chưa có dự án nào</b><span>Dự án bạn tạo sẽ hiện ở đây.</span></div>
+            </div>
+            <div class="none" id="proj-nohit" hidden><svg class="i"><use href="#i-search"/></svg><b>Không có dự án nào khớp</b><span>Thử từ khoá khác.</span></div>
+          </div>
+        </section>
+
+        <!-- Giọng đọc -->
+        <!-- Xưởng giọng (xuonggiong.js): giọng làm trên server giọng riêng, dùng chung mọi dự án -->
+        <section class="page vs-only" id="p-lab">
+          <div class="lab">
+            <div class="lab-l card">
+              <div class="lab-h"><b>Giọng của tôi</b><span class="sp"></span><button class="btn primary small" id="lab-new"><svg class="i"><use href="#i-plus"/></svg>Tạo giọng mới</button></div>
+              <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="lab-q" placeholder="Tìm giọng" /></label>
+              <div class="lab-chips" id="lab-chips"></div>
+              <div class="lab-list" id="lab-list"></div>
+              <div class="lab-job" id="lab-job" hidden></div>
+            </div>
+            <div class="lab-c card" id="lab-c"></div>
+            <div class="lab-r card" id="lab-r"></div>
+          </div>
+        </section>
+        <section class="page" id="p-voices">
+          <div class="cols">
+            <div class="col side xwide">
+              <div class="h">Nguồn giọng</div>
+              <div class="card list">
+                <div class="r"><svg class="i"><use href="#i-globe"/></svg><span class="lbl">Google<small>Miễn phí, một giọng nữ. Luôn dùng được.</small></span><span class="tag ok">sẵn sàng</span></div>
+                <div class="r"><svg class="i"><use href="#i-key"/></svg><span class="lbl">ElevenLabs<small id="el-state"></small></span><input type="password" id="dub-key" autocomplete="off" placeholder="API key" /></div>
+                <div class="r"><svg class="i"><use href="#i-cpu"/></svg><span class="lbl">AI máy này<small id="ai-state"></small></span><input type="text" id="voice-url" placeholder="http://127.0.0.1:8765" /></div>
+                <div class="r vs-only"><svg class="i"><use href="#i-server"/></svg><span class="lbl">server giọng riêng<small id="gt-state"></small></span><input type="text" id="gt-url" placeholder="http://địa-chỉ-server" /><input type="password" id="gt-key" autocomplete="off" placeholder="Khoá truy cập" /></div>
+              </div>
+              <div class="h">Câu nghe thử</div>
+              <div class="card pad"><textarea id="voice-text" rows="3" placeholder="Xin chào, đây là giọng đọc trong Genstream Studio."></textarea>
+                <p class="muted small" style="margin:0">Nghe thử giọng ElevenLabs có tính ký tự vào tài khoản của bạn.</p></div>
+            </div>
+            <div class="col grow">
+              <div class="bar"><div class="h">Thư viện giọng <span class="muted small" id="voice-n"></span></div><span class="sp"></span>
+                <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="voice-q" placeholder="Tìm giọng" /></label>
+                <select id="voice-group"><option value="">Mọi nguồn</option><option value="google">Google</option><option value="eleven">ElevenLabs</option><option value="local">AI máy này</option><option value="server" class="vs-only">server giọng riêng</option></select>
+                <select id="voice-gender"><option value="">Nam và nữ</option><option value="female">Nữ</option><option value="male">Nam</option></select>
+                <button class="btn ico" id="voice-reload" title="Tải lại danh sách giọng"><svg class="i"><use href="#i-replay"/></svg></button></div>
+              <div class="card scroll grow" id="voice-rows"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model dịch -->
+        <section class="page" id="p-model">
+          <div class="cols">
+            <div class="col grow">
+              <div class="h">Model dịch mặc định</div>
+              <div class="engines" id="engines"></div>
+              <div class="card list">
+                <div class="r" id="auto-row" hidden><svg class="i"><use href="#i-info"/></svg><span class="lbl">Đang chọn<small id="auto-pick"></small></span></div>
+                <div class="r" id="preset-row" hidden><svg class="i"><use href="#i-cpu"/></svg><span class="lbl">Cổng<small id="preset-hint"></small></span><select id="oa-preset"></select></div>
+                <div class="r" id="url-row" hidden><svg class="i"><use href="#i-wifi"/></svg><span class="lbl">Địa chỉ</span><input type="text" id="oa-url" /></div>
+                <div class="r" id="key-row"><svg class="i"><use href="#i-key"/></svg><span class="lbl">API key<small id="key-hint"></small></span><input type="password" id="api-key" /></div>
+                <div class="r" id="model-row" hidden><svg class="i"><use href="#i-sparkles"/></svg><span class="lbl">Model<small id="model-hint"></small></span><input type="text" id="t-model" list="model-list" /><datalist id="model-list"></datalist><button class="x" id="btn-models" title="Tải danh sách model trên máy" hidden><svg class="i"><use href="#i-replay"/></svg></button></div>
+                <div class="r" id="backend-row" hidden><svg class="i"><use href="#i-cpu"/></svg><span class="lbl">Địa chỉ backend<small id="check-result"></small></span><input type="text" id="b-url" /></div>
+              </div>
+              <div class="h">Ngôn ngữ và chất lượng</div>
+              <div class="card list">
+                <div class="r"><svg class="i"><use href="#i-globe"/></svg><span class="lbl">Dịch từ</span><select id="src-lang"></select><svg class="i"><use href="#i-chev"/></svg><select id="dst-lang"></select></div>
+                <div class="r" id="style-row"><svg class="i"><use href="#i-palette"/></svg><span class="lbl">Phong cách dịch<small>Giọng văn hợp thể loại game (engine AI)</small></span><select id="t-style"></select></div>
+                <div class="r" id="reflect-row"><svg class="i"><use href="#i-shield"/></svg><span class="lbl">Tự soát lại<small>Câu nghi sai (sót thuật ngữ, chưa dịch hết) được AI xem lại một lượt</small></span><input type="checkbox" class="switch" id="t-reflect" /></div>
+                <div class="r"><svg class="i"><use href="#i-globe"/></svg><span class="lbl">Dự phòng Google<small>Engine chính lỗi thì tự dùng Google Dịch</small></span><input type="checkbox" class="switch" id="t-fallback" /></div>
+              </div>
+            </div>
+            <div class="col side wide">
+              <div class="h">So sánh model</div>
+              <div class="card pad">
+                <textarea id="cmp-text" rows="3" placeholder="Câu tiếng Anh để thử"></textarea>
+                <button class="btn primary" id="btn-cmp-run"><svg class="i"><use href="#i-compare"/></svg>Dịch thử bằng mọi model đã có key</button>
+                <div id="cmp-rows"><p class="muted small">Cùng một câu, mỗi model một bản dịch kèm thời gian. Bấm “Dùng” để chọn model đó làm mặc định.</p></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Từ điển chung -->
+        <section class="page" id="p-glossary">
+          <div class="col grow narrow">
+            <div class="h">Từ điển chung</div>
+            <div class="card pad scroll grow"><p class="muted small">Tên riêng và thuật ngữ luôn được dịch đúng như bạn đặt, ở mọi dự án có bật “Dùng từ điển chung”. Từ điển riêng của từng dự án nằm trong dự án đó và được ưu tiên khi trùng.</p><div id="glossary-rows"></div>
+              <button class="btn" id="btn-gloss-add"><svg class="i"><use href="#i-plus"/></svg>Thêm từ</button></div>
+          </div>
+        </section>
+
+        <!-- Cài đặt -->
+        <section class="page" id="p-settings">
+          <div class="col grow narrow">
+            <div class="h">Lưu trữ</div>
+            <div class="card list">
+              <div class="r"><svg class="i"><use href="#i-folder"/></svg><span class="lbl">Nơi lưu dự án, tiếng đã tạo và bộ nhớ dịch<small id="st-dir"></small></span><button class="btn small" id="st-open">Mở thư mục</button></div>
+              <div class="r"><svg class="i"><use href="#i-memory"/></svg><span class="lbl">Dung lượng đang dùng<small id="st-size"></small></span></div>
+            </div>
+            <div class="h">Giới thiệu</div>
+            <div class="card list">
+              <div class="r"><svg class="i"><use href="#i-info"/></svg><span class="lbl">Genstream Studio<small id="st-ver"></small></span></div>
+              <div class="r"><svg class="i"><use href="#i-shield"/></svg><span class="lbl">Dữ liệu của bạn<small>Dự án và API key chỉ nằm trên máy này. Chữ cần dịch và chữ cần đọc được gửi tới dịch vụ bạn chọn ở Model dịch và Giọng đọc.</small></span></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Bàn làm việc của một dự án. Mỗi không gian (Việt hoá, Lồng tiếng, Kiểm tra và xuất) có các ô riêng; thanh trạng thái ở đáy dùng chung. -->
+    <div id="work" hidden>
+      <div class="col grow" id="loc-work">
+                <!-- Việt hoá: Thư viện, Xem trước, Chi tiết ở trên; Bảng câu ở dưới. Kéo vạch giữa các ô để đổi kích thước. -->
+                <div class="ws" id="loc-view-text">
+                  <div class="wtop" id="ws-top">
+                    <section class="pane" id="pn-lib">
+                      <div class="ph"><b>Thư viện</b></div>
+                      <div class="cats" id="lib-cats">
+                        <button data-c="files" class="on"><svg class="i"><use href="#i-folder-open"/></svg>File game</button>
+                        <button data-c="fonts" title="Phông chữ thay cho phông gốc của game"><svg class="i"><use href="#i-type"/></svg>Kiểu chữ</button>
+                        <button data-c="terms"><svg class="i"><use href="#i-book-a"/></svg>Thuật ngữ</button>
+                        <button data-c="cmp" title="So bản game mới với bản cũ, và lấy bản dịch từ một bản đã Việt hoá"><svg class="i"><use href="#i-git"/></svg>So sánh<em id="loc-cmp-count"></em></button>
+                      </div>
+                      <div class="lbody" id="lib-files"><div class="scroll grow" id="loc-files"></div></div>
+                      <div class="lbody" id="lib-fonts" hidden><div class="scroll grow pad" id="loc-fonts"></div></div>
+                      <div class="lbody pad" id="lib-terms" hidden>
+                        <p class="muted small">Từ điển riêng của dự án này. Tên riêng và thuật ngữ luôn được dịch đúng như bạn đặt, ưu tiên hơn từ điển chung.</p>
+                        <div class="scroll grow" id="pg-rows"></div>
+                        <div class="bar"><button class="btn" id="btn-pg-add"><svg class="i"><use href="#i-plus"/></svg>Thêm từ</button><span class="sp"></span><button class="btn" id="lib-mem" title="Các câu đã dịch được nhớ lại để dùng lại ngay, không gọi AI"><svg class="i"><use href="#i-memory"/></svg>Bộ nhớ dịch</button></div>
+                      </div>
+                      <div class="lbody pad" id="lib-cmp" hidden>
+                        <div class="bar">
+                          <button class="btn primary" id="cmp-scan" title="Game vừa cập nhật? Quét lại thư mục game và so với lần trước: câu mới, câu bị đổi, câu bị bỏ. Bản dịch cũ được giữ."><svg class="i"><use href="#i-replay"/></svg>Quét lại game</button>
+                          <button class="btn" id="cmp-borrow" title="Chọn thư mục một bản game đã được Việt hoá (cùng game). Studio so từng câu với bản gốc và lấy chữ khác nhau làm bản dịch."><svg class="i"><use href="#i-download"/></svg>Lấy từ bản đã Việt hoá</button>
+                        </div>
+                        <div class="scroll grow" id="loc-cmp"></div>
+                      </div>
+                    </section>
+                    <div class="split v" data-split="lib" title="Kéo để đổi kích thước"></div>
+                    <section class="pane" id="pn-prev">
+                      <div class="ph"><b>Xem trước</b><span class="muted" id="pv-title"></span></div>
+                      <div class="pvs" id="pv-stage"></div>
+                      <div class="pfoot" id="pv-foot"></div>
+                    </section>
+                    <div class="split v" data-split="insp" title="Kéo để đổi kích thước"></div>
+                    <section class="pane" id="pn-insp">
+                      <div class="ph"><div class="ptabs2" id="loc-side-tabs"><button data-s="line" class="on">Câu</button><button data-s="proj">Dự án</button></div></div>
+                      <div class="pad scroll grow" id="loc-inspect"></div>
+                      <div class="pad scroll grow" id="loc-about" hidden></div>
+                    </section>
+                  </div>
+                  <div class="split h" data-split="rows" title="Kéo để đổi kích thước"></div>
+                  <section class="pane" id="pn-rows">
+                    <div class="ph"><b>Bảng câu</b><span class="muted" id="rows-sum"></span><span class="sp"></span><button class="ib" id="rows-max" title="Phóng to hoặc thu lại ô này (Ctrl+M)"><svg class="i"><use href="#i-expand"/></svg></button></div>
+                    <div class="bar tb">
+                      <button class="ib" id="loc-undo" title="Hoàn tác (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
+                      <button class="ib" id="loc-redo2" title="Làm lại (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+                      <span class="tsep"></span>
+                      <button class="btn primary" id="loc-run"><svg class="i"><use href="#i-play"/></svg><span>Dịch</span></button>
+                      <button class="btn" id="loc-redo" title="Dịch lại hết bằng model đang chọn, bỏ qua bộ nhớ. Câu bạn sửa tay được giữ."><svg class="i"><use href="#i-replay"/></svg>Dịch lại</button>
+                      <span class="tsep"></span>
+                      <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="loc-q" placeholder="Tìm trong câu gốc và bản dịch" title="Tìm trong câu gốc và bản dịch (Ctrl+F)" /></label>
+                      <button class="btn ico" id="loc-rep-toggle" title="Tìm và thay trong bản dịch (Ctrl+H)"><svg class="i"><use href="#i-replace"/></svg></button>
+                      <span class="tsep"></span>
+                      <select id="loc-file-sel" title="Chỉ xem câu của một file hoặc một bảng của game"></select>
+                      <select id="loc-filter" title="Lọc câu">
+                      <option value="all">Tất cả câu</option><option value="todo">Chưa dịch</option><option value="err">Dịch lỗi</option><option value="warn">Thiếu mã</option>
+                      <option value="long">Tràn khung</option><option value="mixed">Dịch không thống nhất</option><option value="same">Giống bản gốc</option><option value="review">Chưa duyệt</option><option value="addr">Sai xưng hô</option><option value="new">Câu mới của game</option><option value="changed">Game đã đổi câu gốc</option>
+                    </select>
+                    </div>
+                    <div class="bar sub" id="loc-rep" hidden>
+                    <input type="text" id="loc-find" placeholder="Tìm trong bản dịch" /><input type="text" id="loc-with" placeholder="Thay bằng" />
+                    <label class="chk small" title="Phân biệt chữ hoa và chữ thường"><input type="checkbox" id="loc-case" />Aa</label>
+                    <span class="muted small" id="loc-rep-count"></span><span class="sp"></span>
+                    <button class="btn" id="loc-rep-go" disabled>Thay tất cả</button>
+                    </div>
+                    <div class="bar sub" id="loc-sel" hidden>
+                    <b id="loc-sel-n"></b>
+                    <button class="btn" id="loc-sel-ok"><svg class="i"><use href="#i-check"/></svg>Duyệt</button>
+                    <button class="btn" id="loc-sel-unok">Bỏ duyệt</button>
+                    <button class="btn" id="loc-sel-clear" title="Xoá bản dịch của các câu đã chọn để dịch lại bằng nút Dịch tiếp"><svg class="i"><use href="#i-trash"/></svg>Xoá bản dịch</button>
+                    <span class="sp"></span><button class="btn" id="loc-sel-none">Bỏ chọn</button>
+                    </div>
+                    <div class="prog" id="loc-prog"><i></i></div>
+                    <div class="scroll grow" id="loc-rows" tabindex="0"></div>
+                  </section>
+                </div>
+                <!-- Lồng tiếng: nhân vật và cảnh (trái), khung xem và trình phát (giữa), câu đang chọn (phải), timeline (dưới) -->
+                <div class="col grow" id="loc-view-dub" hidden>
+                  <!-- Hai cách làm tiếng: giọng máy (phân vai, chọn giọng, tạo tiếng) và Phòng thu (phongthu.js) -->
+                  <div class="bar" id="dub-modes"><div class="seg"><button data-m="make" class="on"><svg class="i"><use href="#i-wave"/></svg>Phân vai và tạo tiếng</button><button data-m="rec"><svg class="i"><use href="#i-mic"/></svg>Phòng thu</button><button data-m="dir"><svg class="i"><use href="#i-sparkles"/></svg>Chỉ đạo giọng AI</button><button data-m="desk"><svg class="i"><use href="#i-sliders"/></svg>Bàn chỉnh âm</button></div><span class="sp"></span><span class="muted small">Câu thu âm và câu giọng máy cùng nằm trên dòng thời gian, xuất chung một bộ cài</span></div>
+                  <div class="col grow" id="rec-room" hidden>
+                    <div class="rec">
+                      <aside class="card col rec-l">
+                        <header class="lab-h"><b>Kịch bản</b><span class="sp"></span><select id="rec-who" title="Nhân vật"></select></header>
+                        <div class="lab-chips" id="rec-chips"></div>
+                        <div class="scroll grow" id="rec-list" tabindex="0"></div>
+                      </aside>
+                      <section class="card col rec-c">
+                        <header class="lab-top"><b id="rec-title">Phòng thu</b><span class="tag" id="rec-key"></span><span class="sp"></span><button class="btn primary" id="dir-make" hidden title="Tạo 3 bản theo chỉ đạo, mỗi bản một hạt giống"><svg class="i"><use href="#i-sparkles"/></svg>Tạo 3 bản</button><button class="btn" id="rec-prev" title="Câu trước (phím ↑)"><svg class="i"><use href="#i-prev"/></svg>Câu trước</button><button class="btn" id="rec-next" title="Câu sau (phím ↓)">Câu sau<svg class="i"><use href="#i-next"/></svg></button></header>
+                        <div class="lab-scroll" id="rec-main"></div>
+                      </section>
+                      <aside class="card col rec-r">
+                        <div class="ptabs" id="rec-rtabs"><button data-t="out" class="on">Giọng ra</button><button data-t="fx">Xử lý</button><button data-t="mic">Micro</button></div>
+                        <div class="lab-scroll" id="rec-side"></div>
+                      </aside>
+                    </div>
+                    <div class="card rec-tl">
+                      <div class="bar"><b>Dòng thời gian</b><span class="muted" id="rec-tl-scene"></span><span class="sp"></span><span class="muted small" id="rec-tl-sum"></span></div>
+                      <div class="rec-tracks" id="rec-tracks"></div>
+                    </div>
+                    <div class="rec-foot"><span id="rec-foot"></span><span class="sp"></span><span class="muted" id="rec-job"></span><button class="btn" id="rec-make-all" title="Làm tiếng cho các câu đã chọn bản thu mà chưa có tiếng (sau khi đổi xử lý hoặc giọng ra)"><svg class="i"><use href="#i-refresh"/></svg>Làm tiếng các câu đã chọn</button></div>
+                  </div>
+                  <!-- Năm bước của việc lồng tiếng: biết ai nói, duyệt, chọn giọng, tạo tiếng, nghe duyệt -->
+                  <div class="flow" id="dub-steps"></div>
+                  <div class="cols grow" id="dub-top">
+                    <aside class="card col" id="dub-left">
+                      <header class="ph"><b>Thư viện</b></header>
+                      <div class="cats" id="dub-ltabs"><button data-t="cast" class="on"><svg class="i"><use href="#i-users"/></svg>Nhân vật</button><button data-t="scenes"><svg class="i"><use href="#i-list"/></svg>Cảnh</button><button data-t="read"><svg class="i"><use href="#i-sliders"/></svg>Cách đọc</button><button data-t="orig" hidden><svg class="i"><use href="#i-audio"/></svg>Tiếng gốc<em id="vm-lib-n"></em></button></div>
+                      <div class="col grow" id="dub-orig" hidden><div class="vmf" id="vm-filters"></div><div class="scroll grow" id="vm-list"></div></div>
+                      <div class="col grow" id="dub-cast-wrap"><div class="bar" style="padding:8px 10px 0"><button class="btn small" id="dub-addr" title="Đặt cách tự xưng, cách gọi người đối diện và giọng điệu cho từng nhân vật. Studio dùng khi dịch."><svg class="i"><use href="#i-address"/></svg>Cách xưng hô</button></div><div class="scroll grow" id="dub-cast"></div></div>
+                      <div class="scroll grow" id="dub-scenes" hidden></div>
+                      <div class="scroll grow" id="dub-opts" hidden>
+                        <div class="h">Giọng và cách đọc mặc định</div>
+                        <label class="row">Giọng<select id="dub-default"></select></label>
+                        <label class="row">Sắc thái<select id="dub-tone"></select></label>
+                        <label class="row">Tốc độ<select id="dub-speed"></select></label>
+                        <div class="h">Trong game</div>
+                        <label class="row" title="Đóng tiếng đã tạo vào bản cài thử và bộ cài. Tắt thì bộ cài chỉ có chữ." id="loc-dub-inc-row">Kèm tiếng vào bộ cài<input type="checkbox" class="switch" id="loc-dub-inc" /></label>
+                        <label class="row">Giảm nhạc nền khi có tiếng<select id="mix-duck"><option value="0">Không giảm</option><option value="30">Giảm 30%</option><option value="50">Giảm 50%</option><option value="70">Giảm 70%</option></select></label>
+                        <label class="row rpg">Âm lượng tiếng Việt<select id="mix-volume"><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="50">50%</option></select></label>
+                        <label class="row rpg" title="Tắt: câu đang đọc được đọc hết dù người chơi đã bấm sang câu sau">Sang câu khác thì ngắt tiếng<input type="checkbox" class="switch" id="mix-cut" /></label>
+                        <label class="row renpy" title="Câu nào game đã có tiếng gốc thì giữ tiếng gốc, chỉ lồng tiếng Việt cho câu chưa có tiếng">Giữ tiếng gốc của game<input type="checkbox" class="switch" id="mix-keep" /></label>
+                        <div class="h">Câu không lồng tiếng</div>
+                        <label class="row" title="Tiếng kêu, tiếng thở kiểu A!, Hả?, Ừ. giọng máy đọc không tự nhiên. Câu bạn đã chỉnh riêng thì không bị bỏ.">Bỏ qua câu quá ngắn<select id="dub-skip"><option value="0">Không bỏ câu nào</option><option value="2">Dưới 2 chữ</option><option value="3">Dưới 3 chữ</option><option value="5">Dưới 5 chữ</option><option value="8">Dưới 8 chữ</option></select></label>
+                        <div class="h">Cách đọc tên riêng và từ khó</div>
+                        <textarea id="dub-says" rows="6" spellcheck="false" placeholder="Mỗi dòng: chữ trong bản dịch = đọc là&#10;HP = hát pê&#10;Elder = En-đơ&#10;Lv = cấp"></textarea>
+                        <div class="row"><span class="muted small">Chỉ đổi cách đọc, chữ hiện trong game giữ nguyên.</span><button class="btn small" id="dub-says-save" disabled>Lưu</button></div>
+                        <div class="muted small" id="dub-opts-note"></div>
+                        <button class="btn" id="dub-clear" title="Xoá hết tiếng đã tạo của game này để tạo lại từ đầu"><svg class="i"><use href="#i-trash"/></svg>Xoá tiếng đã tạo</button>
+                      </div>
+                      <div class="prog" id="dub-prog"><i></i></div>
+                      <footer id="dub-foot"><span class="muted small" id="dub-hint"></span><button class="btn primary" id="dub-run"><svg class="i"><use href="#i-play"/></svg><span>Tạo tiếng</span></button></footer>
+                    </aside>
+                    <div class="col grow" id="dub-mid">
+                      <div class="card grow" id="dub-stage">
+                        <div class="chips"><span class="chip" id="dub-chip-file"></span><span class="chip" id="dub-chip-n"></span><span class="chip warn" id="dub-chip-state" hidden></span></div>
+                        <div class="ava" id="dub-ava"></div>
+                        <div class="cap" id="dub-cap"></div>
+                      </div>
+                      <!-- Ghép tiếng gốc: so đoạn tiếng gốc của game với tiếng Việt sẽ thay vào -->
+                      <div class="card grow" id="vm-stage" hidden></div>
+                      <div class="bar" id="dub-transport">
+                        <span class="time" id="dub-time">00:00.0 / 00:00.0</span><span class="sp"></span>
+                        <button class="ib" id="dub-prev" title="Câu trước (mũi tên trái)"><svg class="i"><use href="#i-prev"/></svg></button>
+                        <button class="playbtn" id="dub-play" title="Phát hoặc dừng (phím cách)"><svg class="i"><use href="#i-play"/></svg></button>
+                        <button class="ib" id="dub-next" title="Câu sau (mũi tên phải)"><svg class="i"><use href="#i-next"/></svg></button>
+                        <button class="ib" id="dub-loop" title="Lặp lại câu đang chọn"><svg class="i"><use href="#i-loop"/></svg></button>
+                        <span class="sp"></span>
+                        <label class="vol" title="Âm lượng nghe thử (không ảnh hưởng tới game)"><svg class="i"><use href="#i-vol-on"/></svg><input type="range" id="dub-vol" min="0" max="100" value="100" /></label>
+                        <select id="dub-rate" title="Tốc độ nghe thử (không ảnh hưởng tới game)"><option value="0.75">0,75x</option><option value="1" selected>1x</option><option value="1.25">1,25x</option><option value="1.5">1,5x</option></select>
+                        <button class="btn" id="dub-src-toggle" title="Hiện hoặc ẩn câu gốc dưới bản dịch">Hiện câu gốc</button>
+                      </div>
+                    </div>
+                    <aside class="card col" id="dub-right">
+                      <div class="ptabs" id="dub-rtabs"><button data-t="match" hidden>Ghép</button><button data-t="who">Vai</button><button data-t="text" class="on">Chữ</button><button data-t="voice">Giọng</button></div>
+                      <div class="scroll grow" id="dub-r-match" hidden></div>
+                      <div class="scroll grow" id="dub-r-who" hidden></div>
+                      <div class="scroll grow" id="dub-r-text"></div>
+                      <div class="scroll grow" id="dub-r-voice" hidden></div>
+                    </aside>
+                  </div>
+                  <div class="btabs" id="dub-btabs"><button data-b="vmap" hidden><svg class="i"><use href="#i-link"/></svg>Bảng ghép tiếng gốc <em id="vm-review-n"></em></button><button data-b="cast"><svg class="i"><use href="#i-users"/></svg>Bảng phân vai <em id="dub-review-n"></em></button><button data-b="tl" class="on"><svg class="i"><use href="#i-list"/></svg>Dòng thời gian</button><span class="muted" id="dub-cast-sum"></span></div>
+                  <!-- Bảng phân vai: câu nào do ai nói, nguồn, độ chắc, giọng sẽ dùng -->
+                  <div class="card" id="dub-ct" hidden>
+                    <div class="bar" id="ct-bar">
+                      <button class="btn primary" id="ct-ai" title="Nhờ model AI đọc kịch bản và đoán người nói cho các câu cần xem"><svg class="i"><use href="#i-wand"/></svg><span>Nhận người nói bằng AI</span></button>
+                      <button class="btn" id="ct-confirm" title="Coi các câu AI đoán từ 85% trở lên là đã chắc"><svg class="i"><use href="#i-list-checks"/></svg>Duyệt hết câu AI đoán từ 85%</button>
+                      <button class="btn" id="ct-rules" title="Các quy tắc nhận vai đã lưu"><svg class="i"><use href="#i-rule"/></svg><span>Quy tắc</span></button>
+                      <span class="sp"></span>
+                      <select id="ct-filter"></select>
+                      <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="ct-q" placeholder="Tìm câu hoặc khoá" /></label>
+                    </div>
+                    <div class="prog" id="ct-prog" hidden><i></i></div>
+                    <div class="table scroll grow" id="ct-rows"></div>
+                  </div>
+                  <!-- Bảng ghép tiếng gốc: đoạn tiếng gốc nào của game ứng với câu thoại nào -->
+                  <div class="card" id="dub-vm" hidden>
+                    <div class="bar" id="vm-bar">
+                      <button class="btn" id="vm-scan" title="Đọc lại danh sách đoạn tiếng thoại từ các gói của game. Kết quả ghép đã có được giữ."><svg class="i"><use href="#i-scan"/></svg><span>Đọc đoạn tiếng từ game</span></button>
+                      <button class="btn" id="vm-listen" title="Nghe tiếng gốc của các đoạn đang liệt kê ra chữ (ElevenLabs) rồi gợi ý câu thoại ứng với từng đoạn. Đoạn đã nghe rồi thì không gửi lại."><svg class="i"><use href="#i-headphones"/></svg><span>Nghe chép lời</span></button>
+                      <button class="btn primary" id="vm-auto" title="Ghép các đoạn chưa được bạn ghép, theo chữ nghe ra từ tiếng gốc và thứ tự các đoạn"><svg class="i"><use href="#i-wand"/></svg>Tự ghép</button>
+                      <button class="btn" id="vm-confirm" title="Coi các gợi ý có độ chắc từ 85% trở lên là đúng"><svg class="i"><use href="#i-list-checks"/></svg>Duyệt hết đoạn từ 85%</button>
+                      <span class="sp"></span>
+                      <span class="muted small" id="vm-keys">Enter là đúng · phím cách nghe tiếng Việt</span>
+                      <select id="vm-filter"></select>
+                      <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="vm-q" placeholder="Tìm câu hoặc tên đoạn tiếng" /></label>
+                    </div>
+                    <div class="table scroll grow" id="vm-rows"></div>
+                  </div>
+                  <div class="card" id="dub-tl">
+                    <div class="bar" id="dub-tlbar">
+                      <span class="ttl" id="dub-tl-title"></span>
+                      <button class="btn" id="dub-scene-run" title="Chỉ tạo tiếng cho các câu chưa có tiếng của cảnh này"><svg class="i"><use href="#i-play"/></svg>Tạo tiếng cảnh này</button>
+                      <span class="sp"></span>
+                      <button class="btn on" id="dub-follow" title="Khi phát, timeline tự cuộn theo đầu đọc">Tự cuộn theo đầu đọc</button>
+                      <button class="ib" id="dub-zout" title="Thu nhỏ timeline"><svg class="i"><use href="#i-zout"/></svg></button>
+                      <input type="range" id="dub-zoom" min="0" max="100" value="45" title="Phóng to, thu nhỏ timeline" />
+                      <button class="ib" id="dub-zin" title="Phóng to timeline"><svg class="i"><use href="#i-zin"/></svg></button>
+                      <button class="btn" id="dub-fit" title="Thu timeline cho vừa cả cảnh trong khung">Vừa khung</button>
+                    </div>
+                    <div id="dub-tlbody">
+                      <div id="dub-tlheads"><div class="rul"></div><div class="trk t"><svg class="i"><use href="#i-text"/></svg>Lời thoại</div><div class="trk v"><svg class="i"><use href="#i-mic"/></svg>Tiếng Việt</div></div>
+                      <div id="dub-tlscroll"><div id="dub-tlinner"><div class="rul" id="dub-ruler"></div><div class="trk t" id="dub-trk-text"></div><div class="trk v" id="dub-trk-voice"></div><div id="dub-head"></div></div></div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Không gian Kiểm tra và xuất: ba bước, việc cần xem, xem trước, bộ cài, danh sách việc -->
+                <div class="ws" id="loc-view-qa" hidden>
+                  <div class="flow" id="qa-steps"></div>
+                  <div class="wtop" id="qa-top">
+                    <section class="pane" id="qn-cats">
+                      <header class="ph"><b>Việc cần xem</b><span class="muted" id="qa-sum"></span><span class="sp"></span><button class="btn small" id="qa-again" title="Kiểm tra lại toàn bộ bản dịch"><svg class="i"><use href="#i-refresh"/></svg>Kiểm tra lại</button></header>
+                      <div class="scroll grow" id="loc-qa"></div>
+                    </section>
+                    <section class="pane grow" id="qn-prev">
+                      <header class="ph"><b>Xem trước</b><span class="muted" id="qa-pv-title"></span></header>
+                      <div class="pvs" id="qa-pv"></div>
+                      <div class="pfoot" id="qa-pv-foot"></div>
+                    </section>
+                    <section class="pane" id="qn-pack">
+                      <header class="ph"><b>Bộ cài</b><span class="muted" id="qa-pack-eng"></span></header>
+                      <div class="scroll grow pad" id="qa-pack">
+                        <div class="h">Bộ cài gồm</div>
+                        <div id="qa-parts"></div>
+                        <div class="h">Thông tin</div>
+                        <label class="row">Phiên bản<input type="text" id="ex-version" placeholder="1.0" /></label>
+                        <label class="row">Nhóm dịch<input type="text" id="ex-author" placeholder="Tên bạn hoặc nhóm" /></label>
+                        <label class="colf">Lời nhắn cho người chơi (hiện trong file Doc-truoc.txt)<textarea id="ex-note" rows="3" placeholder="Ví dụ: Bản dịch dùng cho game bản 1.2. Góp ý xin gửi về..."></textarea></label>
+                        <div class="note" id="qa-note"></div>
+                      </div>
+                      <footer class="pact"><button class="btn" id="qa-install"><svg class="i"><use href="#i-gamepad"/></svg>Cài thử vào game</button><button class="btn primary" id="ex-go"><svg class="i"><use href="#i-upload"/></svg>Xuất bộ cài</button></footer>
+                    </section>
+                  </div>
+                  <section class="pane" id="qn-list">
+                    <header class="ph"><b>Danh sách việc</b><span class="muted" id="qa-list-sum"></span><span class="sp"></span><span class="muted">Bấm đúp để mở câu ở Việt hoá</span></header>
+                    <div class="table scroll grow" id="qa-rows"></div>
+                  </section>
+                </div>
+      </div>
+      <!-- Thanh trạng thái: tiến độ cố định, không đổi bề rộng theo số file của game -->
+      <footer id="sbar"><b id="sb-name"></b><span class="lbl">Tiến độ</span><span class="pg" id="sb-prog"><i></i></span><b id="sb-count"></b><span class="grow" id="loc-status"></span><span id="sb-model"></span><span id="sb-ai"></span></footer>
+    </div>
+
+    <!-- Tạo dự án: ba bước -->
+    <div class="modal" id="wiz" hidden><div class="card sheet wiz">
+      <header><b class="big">Tạo dự án</b><button class="ib" id="wiz-x" title="Đóng"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="stp" id="wiz-steps"></div>
+      <div class="wb" id="wiz-body"></div>
+      <footer id="wiz-foot"></footer>
+    </div></div>
+
+    <!-- Bộ nhớ dịch của dự án -->
+    <div class="modal" id="mem-box" hidden><div class="card sheet wide">
+      <header><b class="big">Bộ nhớ dịch <span class="muted small" id="mem-count"></span></b><button class="ib" id="mem-x" title="Đóng"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="cols grow">
+        <div class="col grow">
+          <div class="bar"><label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="mem-q" placeholder="Tìm câu gốc hoặc bản dịch" /></label>
+            <button class="btn" id="btn-mem-add"><svg class="i"><use href="#i-plus"/></svg>Thêm câu</button></div>
+          <div class="card table scroll grow" id="mem-rows"></div>
+        </div>
+      </div>
+    </div></div>
+
+    <!-- Cách xưng hô theo nhân vật -->
+    <div class="modal" id="addr-box" hidden><div class="card sheet wide">
+      <header><b class="big">Cách xưng hô theo nhân vật <span class="muted small" id="addr-count"></span></b><button class="ib" id="addr-x" title="Đóng"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="cols grow">
+        <div class="col grow">
+          <p class="note" style="margin:0 0 10px">Mỗi nhân vật tự xưng thế nào, gọi người đối diện thế nào, giọng điệu ra sao. Khi dịch bằng model AI, Studio gửi kèm phần này cho những câu nhân vật đó nói. Mục Kiểm tra báo những câu dùng đại từ khác. Nhiều cách xưng thì ngăn bằng dấu phẩy.</p>
+          <div class="bar"><label class="search"><svg class="i"><use href="#i-search"/></svg><input type="text" id="addr-q" placeholder="Tìm nhân vật" /></label>
+            <button class="btn" id="addr-wrong" title="Mở Bảng câu, chỉ hiện những câu đang sai xưng hô"><svg class="i"><use href="#i-list"/></svg>Xem câu sai xưng hô</button></div>
+          <div class="card table scroll grow" id="addr-rows"></div>
+        </div>
+      </div>
+    </div></div>
+
+    <!-- Tạo giọng mới (xuonggiong.js) -->
+    <div class="modal" id="lab-wiz" hidden><div class="card sheet lab-wiz">
+      <header><svg class="i"><use href="#i-wand"/></svg><b class="big">Tạo giọng mới</b><button class="ib" id="lw-x" title="Đóng"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="lw-body"><nav class="lw-steps" id="lw-steps"></nav><div class="lw-main" id="lw-main"></div></div>
+      <footer><small id="lw-foot"></small><span class="sp"></span><button class="btn" id="lw-back">Quay lại</button><button class="btn primary" id="lw-next">Tiếp</button></footer>
+    </div></div>
+
+    <!-- Hộp hỏi lại và hộp nhập tên -->
+    <div class="modal" id="ask" hidden><div class="card pad sheet small">
+      <b class="big" id="ask-title"></b><p class="muted" id="ask-text"></p>
+      <input type="text" id="ask-input" hidden />
+      <div class="foot end"><button class="btn" id="ask-no">Huỷ</button><button class="btn primary" id="ask-yes">Đồng ý</button></div>
+    </div></div>
+
+    <div class="menu" id="menu" hidden></div>
+    <div id="dropveil"><div><svg class="i"><use href="#i-folder"/></svg><b>Thả thư mục game để tạo dự án</b></div></div>
+    <div id="toast"></div>
+  </div>
+  <script src="studio.js"></script>
+  <script src="phongthu.js"></script>
+  <script src="chidao.js"></script>
+  <script src="chinham.js"></script>
+</body>
+</html>

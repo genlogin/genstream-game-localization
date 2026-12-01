@@ -1,0 +1,24 @@
+[package]
+name = "gentrans-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Genstream Studio - Việt hoá và lồng tiếng game"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gentrans-core = { path = "../core", default-features = false }
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+reqwest.workspace = true
+tokio = { workspace = true, features = ["net", "io-util"] }
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+simplelog = "0.12"

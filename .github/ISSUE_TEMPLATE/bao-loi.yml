@@ -1,0 +1,34 @@
+name: Báo lỗi / Bug report
+description: Studio chạy sai / Something in Studio is wrong
+labels: ["loi"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản Studio và hệ điều hành / Studio version and OS
+      placeholder: "0.1.0, Windows 11"
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game và loại game / Game and engine
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước làm / Steps
+      placeholder: "1. Tạo dự án...\n2. Bấm Dịch...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: Bạn thấy gì, và bạn mong gì / What you saw and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Nhật ký / Log
+      description: Nếu có. Xoá API key, khoá AES trước khi dán. / If any. Remove API keys and AES keys first.
+      render: text
