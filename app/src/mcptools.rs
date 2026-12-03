@@ -2,7 +2,7 @@
 //! (`locapp::loc_*`, `library::*`), rồi đổi kết quả sang dạng gọn cho AI đọc.
 
 use crate::mcp::{self, append_line, ideas_file, log_file, now, tail_lines};
-use crate::{library, locapp, loccast, locdub, locfont, locdesk, locdirect, locrec, locvlab, locvmap, AppState};
+use crate::{library, locapp, loccast, locdub, locfont, locdesk, locdirect, locrec, locsrc, locvault, locvlab, locvmap, AppState};
 use gentrans_core::config::TranslateEngine;
 use gentrans_core::loc;
 use serde_json::{json, Map, Value};
@@ -103,7 +103,7 @@ fn list_all() -> Vec<Value> {
     let b = |d: &str| json!({ "type": "boolean", "description": d });
     let ids = |d: &str| json!({ "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 1, "maxItems": 500, "description": d });
     let filters: Vec<&str> = FILTERS.iter().map(|f| f.0).collect();
-    let engines = ["mac_dinh", "auto", "google", "gemini", "groq", "deepl", "backend", "openai", "claude"];
+    let engines = ["mac_dinh", "auto", "google", "gemini", "groq", "deepl", "backend", "openai", "claude", "deepseek"];
     vec![
         tool("huong_dan", "Quy trình làm việc và quy tắc dịch trong Genstream Studio. Gọi một lần ở đầu phiên.", json!({}), &[], true),
         // Dự án
@@ -171,6 +171,14 @@ fn list_all() -> Vec<Value> {
         // Lồng tiếng
         tool("long_tieng_tong_hop", "Lồng tiếng của dự án đang mở: game này có chèn được tiếng không, giọng mặc định, từng vai với giọng và cách đọc đang gán, số câu thoại và số câu đã có tiếng, số ký tự còn phải đọc theo từng loại giọng, các cảnh, và các thiết lập phát tiếng.", json!({}), &[], true),
         tool("giong_liet_ke", "Các giọng đọc chọn được lúc này: Google (miễn phí, một giọng nữ), giọng thư viện ElevenLabs khi người dùng đã nhập key trong Studio, giọng AI trên máy khi backend đang chạy, giọng server giọng riêng (giọng mẫu và giọng làm ở Xưởng giọng) khi đã nối server. Mỗi giọng có ma, ten, nhom, gioi_tinh; giọng xưởng có thêm quyen (cua_toi, da_dong_y, giong_game). Giọng xưởng có mỗi cách đọc một mã: nhái nhanh (#clone), đã luyện (#finetune), giống nhất (#vc). Giọng có quyen giong_game là giọng diễn viên của game: chỉ dùng nội bộ, nhắc người dùng trước khi dùng cho bản phát hành.", json!({}), &[], true),
+        tool("tieng_goc_xem", "Tab Tiếng gốc của dự án đang mở: mọi đoạn tiếng thoại trích từ game, mỗi đoạn kèm nguồn chữ (game = câu thoại của game đã ghép; heard = chữ nghe ra đã vào Bảng câu; pending = có chữ nghe ra nhưng chưa thêm vào Bảng câu; todo = chưa chép lời; none = không có lời, giữ tiếng gốc), chữ, bản dịch, người nói, số câu mẫu dùng để luyện giọng. Kèm số đếm theo từng loại.", json!({ "loc": { "type": "string", "enum": ["all", "game", "heard", "pending", "todo", "none", "scene", "line", "known", "unknown"], "description": "Bộ lọc, mặc định all" }, "tim": s("Tìm trong tên đoạn, chữ, bản dịch, người nói"), "tu": n("Bỏ qua bao nhiêu hàng đầu"), "so_hang": n("Tối đa, mặc định 100"), "thu_tu": thu_tu() }), &[], true),
+        tool("tieng_goc_chi_tiet", "Một đoạn tiếng gốc: chữ, người nói, các câu đã cắt (đoạn phim) kèm lúc bắt đầu và người nói từng câu.", json!({ "doan": n("Số thứ tự đoạn (n trong tieng_goc_xem)") }), &["doan"], true),
+        tool("tieng_goc_them_chu_nghe", "Thêm chữ nghe ra của các đoạn tiếng chưa có câu thoại game (lời dẫn, đoạn phim) vào Bảng câu, để dịch và lồng tiếng như câu thường. Câu này không ghi vào file chữ của game. Bỏ trống doan = mọi đoạn.", json!({ "doan": n("Chỉ một đoạn") }), &[], false),
+        tool("tieng_goc_dat_nguoi_noi", "Đổi người nói của một đoạn tiếng gốc (các câu nghe ra của đoạn, hoặc câu thoại game đã ghép với nó). Rỗng = lời dẫn.", json!({ "doan": n("Số thứ tự đoạn"), "nguoi_noi": s("Tên vai") }), &["doan", "nguoi_noi"], false),
+        tool("tieng_goc_bo_qua", "Bỏ qua một đoạn tiếng (tiếng kêu, không có lời): giữ tiếng gốc, không dịch. bat=false để bỏ đánh dấu.", json!({ "doan": n("Số thứ tự đoạn"), "bat": b("Mặc định true") }), &["doan"], false),
+        tool("kho_giong_xem", "Kho giọng: giọng đã duyệt, mỗi giọng kèm dự án gốc, nhân vật gốc, cách đọc, điểm giống, ngày duyệt và các dự án đang dùng nó.", json!({}), &[], true),
+        tool("kho_giong_dung", "Dùng một giọng trong Kho giọng cho một vai của một dự án (mặc định dự án đang mở).", json!({ "giong": s("Mã giọng (voice trong kho_giong_xem)"), "vai": s("Tên vai, rỗng = lời dẫn"), "du_an": s("Mã dự án, rỗng = dự án đang mở") }), &["giong", "vai"], false),
+        tool("kho_giong_bo", "Bỏ một giọng khỏi Kho giọng (giọng trên server và các dự án đang dùng nó không đổi).", json!({ "giong": s("Mã giọng") }), &["giong"], false),
         // Phòng thu (người dùng tự thu tiếng từng câu; MCP xem, nhập file, chọn lần thu, chỉnh xử lý và giọng ra)
         tool("phong_thu_kich_ban", "Kịch bản của Phòng thu trong dự án đang mở: các câu thu tiếng được, mỗi câu có so (số thứ tự câu), khoá, câu tiếng Việt, câu gốc, vai, tình trạng (thu_am = đang dùng bản thu, ai = đã có tiếng giọng máy, chua_co), số lần thu và lần đang chọn. Kèm số câu theo tình trạng và danh sách vai. Mỗi lần tối đa 500 câu.", json!({ "vai": s("Chỉ câu của vai này. Chuỗi rỗng = lời dẫn."), "loc": { "type": "string", "enum": ["tat_ca", "chua_co", "thu_am", "ai"], "description": "Mặc định tat_ca" }, "tu": n("Bỏ qua chừng này câu đầu") }), &[], true),
         tool("phong_thu_cau", "Một câu trong Phòng thu: câu tiếng Việt sẽ thu, câu gốc, vai, tiếng gốc đã ghép (độ dài), độ dài ước tính khi đọc tiếng Việt, các lần thu (độ dài, rõ chữ 0–1 do server giọng riêng chấm, chữ nghe ra, câu đã sửa sau khi thu chưa), lần đang chọn, giọng ra của vai.", json!({ "cau": n("Số thứ tự câu") }), &["cau"], true),
@@ -201,7 +209,7 @@ fn list_all() -> Vec<Value> {
         tool("long_tieng_bat_dau", "Tạo tiếng, chạy nền. Chỉ chạy khi kèm ma_xac_nhan của lần long_tieng_uoc_tinh gần nhất với cùng canh và vai, và người dùng đã đồng ý. Có giọng ElevenLabs (tính phí theo ký tự) với lượng lớn thì Studio hỏi thêm người dùng trên màn hình. Theo dõi bằng viec_dang_chay.", json!({ "ma_xac_nhan": s("Mã lấy từ long_tieng_uoc_tinh"), "canh": s("Như lúc ước tính"), "vai": s("Như lúc ước tính") }), &["ma_xac_nhan"], false),
         tool("ghep_tieng_tong_hop", "Ghép tiếng gốc của dự án đang mở: số đoạn tiếng gốc, số đã ghép chắc với câu thoại, số cần người xem, số chưa ghép, số bỏ qua; số đoạn tạo được tiếng Việt và đã tạo. Còn đoạn chưa có tiếng thì kèm ma_xac_nhan cho ghep_tieng_tao_tieng.", json!({}), &[], true),
         tool("ghep_tieng_doc_game", "Đọc danh sách đoạn tiếng thoại gốc từ các gói của game (game Unreal dùng Wwise; gói mã hoá cần khoá AES trong thiết lập dự án). Kết quả ghép đã có được giữ. Mất vài giây tới vài chục giây.", json!({}), &[], false),
-        tool("ghep_tieng_liet_ke", "Liệt kê đoạn tiếng gốc kèm câu thoại đang ghép, cách ghép, độ chắc và tình trạng tiếng Việt. Mỗi lần tối đa 200 đoạn.", json!({ "loc": { "type": "string", "enum": ["tat_ca", "can_xem", "da_ghep", "chua_ghep", "bo_qua"], "description": "Mặc định can_xem" }, "tim": s("Tìm trong tên đoạn, chữ nghe ra, câu gốc, bản dịch, khoá"), "tu": n("Bỏ qua chừng này đoạn đầu (xem trang sau)") }), &[], true),
+        tool("ghep_tieng_liet_ke", "Liệt kê đoạn tiếng gốc kèm câu thoại đang ghép, cách ghép, độ chắc và tình trạng tiếng Việt. Mỗi lần tối đa 200 đoạn.", json!({ "loc": { "type": "string", "enum": ["tat_ca", "can_xem", "da_ghep", "chua_ghep", "bo_qua"], "description": "Mặc định can_xem" }, "tim": s("Tìm trong tên đoạn, chữ nghe ra, câu gốc, bản dịch, khoá"), "tu": n("Bỏ qua chừng này đoạn đầu (xem trang sau)"), "thu_tu": thu_tu() }), &[], true),
         tool("ghep_tieng_ung_vien", "Một đoạn tiếng gốc và các câu thoại có thể ứng với nó, kèm điểm và lý do.", json!({ "doan": n("Số thứ tự đoạn (so trong ghep_tieng_liet_ke)") }), &["doan"], true),
         tool("ghep_tieng_gan", "Ghép một đoạn tiếng gốc với một câu thoại hoặc một dãy câu đọc liền nhau, bỏ ghép, hoặc bỏ qua đoạn không có lời. Chỉ gửi một trong bốn: cau, cac_cau, bo_ghep, bo_qua. Ghép bằng công cụ này được coi là đã chắc, nên chỉ ghép khi có căn cứ.", json!({ "doan": n("Số thứ tự đoạn"), "cau": n("Số thứ tự câu thoại (so của câu, như cau_liet_ke)"), "cac_cau": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "Đoạn tiếng đọc liền mấy câu: số thứ tự các câu theo thứ tự đọc" }, "bo_ghep": b("true: bỏ ghép đoạn này"), "bo_qua": b("true: đoạn không có lời, game giữ tiếng gốc; false: thôi bỏ qua") }), &["doan"], false),
         tool("ghep_tieng_chu_nghe", "Ghi bản chép lời của các đoạn tiếng gốc (tiếng Anh nghe ra từ tiếng), để Studio tự ghép. Chỉ ghi lời thật sự nghe hoặc chép được, không đoán.", json!({ "chu_nghe": { "type": "object", "description": "Tên đoạn (ten trong ghep_tieng_liet_ke) -> lời nghe ra", "additionalProperties": { "type": "string" } } }), &["chu_nghe"], false),
@@ -396,7 +404,7 @@ fn filter_of(name: &str) -> Result<&'static str, String> {
 fn engine_ready(app: &AppHandle) -> Value {
     let cfg = locapp::cfg(app);
     let mut o = Map::new();
-    for name in ["google", "gemini", "groq", "deepl", "backend", "openai", "claude"] {
+    for name in ["google", "gemini", "groq", "deepl", "backend", "openai", "claude", "deepseek"] {
         if let Ok(e) = serde_json::from_value::<TranslateEngine>(json!(name)) {
             o.insert(name.into(), json!(gentrans_core::translate::translator_for(&cfg, e).is_ok()));
         }
@@ -686,8 +694,18 @@ fn vmap_line(l: &Value) -> Value {
     o
 }
 
+/// Tham số thứ tự cho các bảng đoạn tiếng gốc
+fn thu_tu() -> Value {
+    json!({ "type": "string", "enum": ["file", "cot_truyen"], "description": "file (mặc định) = thứ tự trong file game; cot_truyen = theo hồi, khu, cảnh của game (đoán từ tên sự kiện)" })
+}
+
+fn story_order(a: &Value) -> Option<String> {
+    (a.get("thu_tu").and_then(Value::as_str) == Some("cot_truyen")).then(|| "game".to_string())
+}
+
 fn vmap_row(r: &Value) -> Value {
     let mut o = pick(r, &[("n", "so"), ("name", "ten"), ("codec", "kieu_ma")]);
+    o["hoi"] = json!(crate::locsay::story_label(r["name"].as_str().unwrap_or_default()));
     if r["ms"].as_u64().unwrap_or(0) > 0 {
         o["dai_ms"] = r["ms"].clone();
     }
@@ -1602,7 +1620,7 @@ pub async fn call(app: &AppHandle, name: &str, a: &Value) -> Result<Value, Strin
             Ok(json!({ "da_bat_dau": true, "so_cau": plan["lines"], "viec_can_lam": "Việc chạy nền. Hỏi tiến độ bằng viec_dang_chay (dang_tao_tieng), mỗi lần cách nhau ít nhất 20 giây. Xong thì nhắn người dùng nghe duyệt ở không gian Lồng tiếng của Studio." }))
         }
         "ghep_tieng_tong_hop" => {
-            let page = to(locvmap::loc_vmap_rows(app.clone(), "none".into(), String::new(), usize::MAX)?);
+            let page = to(locvmap::loc_vmap_rows(app.clone(), "none".into(), String::new(), usize::MAX, None)?);
             let mut o = vmap_sum(&page);
             let m = &page["make"];
             let todo = m["jobs"].as_u64().unwrap_or(0).saturating_sub(m["made"].as_u64().unwrap_or(0));
@@ -1627,7 +1645,7 @@ pub async fn call(app: &AppHandle, name: &str, a: &Value) -> Result<Value, Strin
                 "bo_qua" => "skip",
                 _ => "review",
             };
-            let page = to(locvmap::loc_vmap_rows(app.clone(), filter.into(), text_or(a, "tim"), num_or(a, "tu", 0))?);
+            let page = to(locvmap::loc_vmap_rows(app.clone(), filter.into(), text_or(a, "tim"), num_or(a, "tu", 0), story_order(a))?);
             let rows: Vec<Value> = page["rows"].as_array().map(|r| r.iter().map(vmap_row).collect()).unwrap_or_default();
             Ok(json!({ "tong": page["total"], "tu": page["offset"], "cac_doan": rows }))
         }
@@ -1661,12 +1679,12 @@ pub async fn call(app: &AppHandle, name: &str, a: &Value) -> Result<Value, Strin
                 return Err("chu_nghe trống".into());
             }
             // Người dùng và AI gọi đoạn theo tên; lõi lưu theo mã đoạn
-            let page = to(locvmap::loc_vmap_rows(app.clone(), "all".into(), String::new(), 0)?);
+            let page = to(locvmap::loc_vmap_rows(app.clone(), "all".into(), String::new(), 0, None)?);
             let total = page["total"].as_u64().unwrap_or(0) as usize;
             let mut by_name = std::collections::HashMap::new();
             let mut off = 0;
             while off < total {
-                let pg = to(locvmap::loc_vmap_rows(app.clone(), "all".into(), String::new(), off)?);
+                let pg = to(locvmap::loc_vmap_rows(app.clone(), "all".into(), String::new(), off, None)?);
                 let rows = pg["rows"].as_array().cloned().unwrap_or_default();
                 if rows.is_empty() {
                     break;
@@ -1698,7 +1716,14 @@ pub async fn call(app: &AppHandle, name: &str, a: &Value) -> Result<Value, Strin
             let key = format!("nghe:{}:{:?}:{}", open_id(app).unwrap_or_default(), ns, plan["cached"]);
             let fresh = plan["clips"].as_u64().unwrap_or(0).saturating_sub(plan["cached"].as_u64().unwrap_or(0));
             match opt_text(a, "ma_xac_nhan").filter(|t| !t.is_empty()) {
-                None if fresh > 0 => Ok(json!({ "so_doan": plan["clips"], "da_co_ban_luu": plan["cached"], "se_gui_elevenlabs": fresh, "ma_xac_nhan": mcp::cost_token(app, key), "viec_can_lam": "Báo người dùng số đoạn sẽ gửi tới ElevenLabs để nghe ra chữ (tính phí theo độ dài tiếng). Người dùng đồng ý thì gọi lại ghep_tieng_nghe với cùng cac_doan và ma_xac_nhan này." })),
+                None if fresh > 0 => {
+                    let (noi, viec) = if plan["via"] == "server" {
+                        ("server_gentrans", "Báo người dùng số đoạn sẽ gửi tới server giọng riêng của họ (Whisper) để nghe ra chữ; không tính phí ngoài. Người dùng đồng ý thì gọi lại ghep_tieng_nghe với cùng cac_doan và ma_xac_nhan này.")
+                    } else {
+                        ("elevenlabs", "Báo người dùng số đoạn sẽ gửi tới ElevenLabs để nghe ra chữ (tính phí theo độ dài tiếng). Người dùng đồng ý thì gọi lại ghep_tieng_nghe với cùng cac_doan và ma_xac_nhan này.")
+                    };
+                    Ok(json!({ "so_doan": plan["clips"], "da_co_ban_luu": plan["cached"], "se_gui_di_nghe": fresh, "noi_nghe": noi, "ma_xac_nhan": mcp::cost_token(app, key), "viec_can_lam": viec }))
+                }
                 token => {
                     if fresh > 0 {
                         mcp::cost_check(app, &token.unwrap_or_default(), &key, "ghep_tieng_nghe")?;
@@ -1720,7 +1745,7 @@ pub async fn call(app: &AppHandle, name: &str, a: &Value) -> Result<Value, Strin
             Ok(o)
         }
         "ghep_tieng_tao_tieng" => {
-            let page = to(locvmap::loc_vmap_rows(app.clone(), "none".into(), String::new(), usize::MAX)?);
+            let page = to(locvmap::loc_vmap_rows(app.clone(), "none".into(), String::new(), usize::MAX, None)?);
             let m = &page["make"];
             mcp::cost_check(app, &text(a, "ma_xac_nhan")?, &vmap_key(app, m), "ghep_tieng_tong_hop")?;
             let todo = m["jobs"].as_u64().unwrap_or(0).saturating_sub(m["made"].as_u64().unwrap_or(0));

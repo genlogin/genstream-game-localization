@@ -91,9 +91,12 @@ function go(page) {
   curPage = page;
   $$("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.p === page));
   $$("#pages .page").forEach((p) => p.classList.toggle("on", p.id === "p-" + page));
+  // Màn Bắt đầu chiếm cả cửa sổ; các trang còn lại (giọng đọc, model, cài đặt...) có cột điều hướng bên trái
+  $("app").classList.toggle("start", page === "projects");
   if (page === "projects") locRefresh();
   if (page === "voices") loadVoices(false);
   if (page === "lab" && window.labOpen) labOpen();
+  if (page === "vault" && window.vaultOpen) vaultOpen();
   if (page === "settings") loadStorage();
 }
 $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
@@ -109,7 +112,7 @@ listen("ask-quit", async () => {
   if (await ask({ title: "Thoát Genstream Studio?", text: "Đang dịch hoặc đang tạo tiếng. Thoát bây giờ thì việc đang chạy dừng lại, phần đã xong vẫn được giữ.", yes: "Thoát", danger: true })) rawInvoke("quit_app");
 });
 
-const LABELS = { auto: "Tự chọn", google: "Google Dịch", gemini: "Gemini", claude: "Claude", groq: "Groq", deepl: "DeepL", openai: "OpenAI / Ollama", backend: "Backend riêng" };
+const LABELS = { auto: "Tự chọn", google: "Google Dịch", gemini: "Gemini", claude: "Claude", deepseek: "DeepSeek", groq: "Groq", deepl: "DeepL", openai: "OpenAI / Ollama", backend: "Backend riêng" };
 // Tên engine đã dịch sẵn theo ngôn ngữ giao diện, vì tên này hay nằm giữa một câu khác
 function engineName(e) { return e === "auto" ? T(`Tự chọn (${T(LABELS[autoPick()])})`) : T(LABELS[e] || e); }
 
@@ -121,6 +124,7 @@ const ENGINES = [
   ["claude", "i-book", "Claude", "Giữ giọng nhân vật tốt nhất"],
   ["groq", "i-zap", "Groq", "Nhanh nhất, có key miễn phí"],
   ["deepl", "i-globe", "DeepL", "Chuẩn, 500k ký tự miễn phí"],
+  ["deepseek", "i-sparkles", "DeepSeek", "Rẻ, giữ văn phong tốt, cần key"],
   ["openai", "i-cpu", "Ollama / OpenAI", "AI chạy trên máy, OpenAI, DeepSeek, OpenRouter"],
   ["backend", "i-pc", "Backend riêng", "Máy chủ AI local của Gentrans"],
 ];
@@ -129,24 +133,29 @@ const KEYS = {
   groq: ["groq_api_key", "Miễn phí: console.groq.com"],
   deepl: ["deepl_api_key", "Gói Free: deepl.com/pro-api"],
   claude: ["claude_api_key", "console.anthropic.com"],
+  deepseek: ["deepseek_api_key", "platform.deepseek.com"],
   openai: ["openai_api_key", ""],
 };
 const MODELS = {
   gemini: ["gemini_model", ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"], "Flash nhanh và rẻ"],
   groq: ["groq_model", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b"], "Model trên Groq"],
   claude: ["claude_model", ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"], "Haiku nhanh và rẻ, Sonnet hay hơn"],
+  deepseek: ["deepseek_model", ["deepseek-chat", "deepseek-reasoner"], "deepseek-chat nhanh và rẻ"],
   openai: ["openai_model", [], "Tên model trên cổng đã chọn"],
 };
-const AI = ["gemini", "groq", "claude", "openai", "auto"];
+const AI = ["gemini", "groq", "claude", "deepseek", "openai", "auto"];
 const has = (k) => ((cfg.translate[k] || "") + "").trim() !== "";
 // Giống resolve_auto bên Rust
 function autoPick() {
-  const order = cfg.translate.target_lang === "vi" ? ["claude", "gemini", "openai", "groq", "deepl"] : ["deepl", "claude", "gemini", "openai", "groq"];
-  return order.find((e) => has(KEYS[e][0])) || "google";
+  const order = cfg.translate.target_lang === "vi" ? ["claude", "gemini", "deepseek", "openai", "groq", "deepl"] : ["deepl", "claude", "gemini", "deepseek", "openai", "groq"];
+  return order.find((e) => e === "deepseek" ? dsKey() : has(KEYS[e][0])) || "google";
 }
+// Khoá DeepSeek: ô riêng, hoặc khoá cũ nhập ở cổng OpenAI đang chọn mẫu DeepSeek (giống deepseek_key bên Rust)
+function dsKey() { return has("deepseek_api_key") || (cfg.translate.openai_preset === "deepseek" && has("openai_api_key")); }
 function preset() { return presets.find((x) => x.id === cfg.translate.openai_preset); }
 function ready(e) {
   if (e === "google" || e === "auto" || e === "backend") return true;
+  if (e === "deepseek") return dsKey();
   if (e === "openai") { const p = preset(); return !!cfg.translate.openai_model && (has("openai_api_key") || !!(p && !p.needs_key)); }
   return has(KEYS[e][0]);
 }
@@ -231,7 +240,7 @@ $("b-url").addEventListener("change", async () => {
 // So sánh model
 $("btn-cmp-run").onclick = async () => {
   const text = $("cmp-text").value.trim(); if (!text) return $("cmp-text").focus();
-  const engines = ["google", "claude", "gemini", "groq", "deepl", "openai"].filter(ready);
+  const engines = ["google", "claude", "gemini", "deepseek", "groq", "deepl", "openai"].filter(ready);
   $("cmp-rows").innerHTML = `<p class="muted small">Đang dịch bằng ${engines.length} model...</p>`;
   $("btn-cmp-run").disabled = true;
   try {
@@ -694,14 +703,15 @@ function renderLocBar() {
   $("loc-install").title = why || "Chép bản dịch vào game trên máy này để chơi thử. File gốc được sao lưu, gỡ ra được.";
   $("loc-export").title = why || "Đóng thành file zip để gửi cho người chơi";
   $("loc-prog").firstElementChild.style.width = Math.round((x.done / Math.max(1, x.total)) * 100) + "%";
-  $$('#loc-tabs button[data-v="dub"]').forEach((b) => (b.hidden = !dubCan(x)));
-  if (!dubCan(x) && locView === "dub") locSetView("text");
+  $$('#loc-tabs button[data-v="dub"], #loc-tabs button[data-v="say"]').forEach((b) => (b.hidden = !dubCan(x)));
+  if (!dubCan(x) && (locView === "dub" || locView === "say")) locSetView("vh");
   $("loc-dub-count").textContent = x.dub_lines ? `${nf(x.dub_done)}/${nf(x.dub_lines)}` : "";
   $("loc-dub-inc-row").hidden = !x.dub_done || x.voice_swap;
   $("loc-dub-inc").checked = !!x.dub_include;
   const issues = x.failed + x.warn;
   $("loc-qa-count").textContent = issues ? nf(issues) : "";
   renderDubBar(); renderLocStatus(); locEstimateSoon();
+  if (locView === "over" && window.overRender) overRender();
 }
 function locSetInfo(info, reload) {
   const changed = !locInfo || locInfo.id !== info.id;
@@ -709,6 +719,8 @@ function locSetInfo(info, reload) {
   const dubMoved = locView === "dub" && (changed || locInfo.dub_done !== info.dub_done || locInfo.dub_lines !== info.dub_lines || locInfo.dubbing !== info.dubbing);
   locInfo = info;
   if (dubMoved) dubLoadSoon();
+  if (locView === "say" && window.sayReload) sayReload();
+  if (locView === "vh" && window.vhRender) vhRender();
   const k = locList.findIndex((y) => y.id === info.id);
   if (k >= 0) locList[k] = info; else locList.unshift(info);
   if (changed) { locFile = ""; locCur = null; locDetail = null; locPicked.clear(); locEst = null; $("loc-q").value = ""; $("loc-filter").value = "all"; renderLocSel(); renderInspect(); locSetSide(info.total ? "line" : "proj"); }
@@ -776,7 +788,7 @@ $("loc-rows").addEventListener("focusin", (e) => { const el = e.target.closest("
 
 // -- phím tắt (chỉ ở trang Việt hoá, khi đang mở một dự án) --
 document.addEventListener("keydown", (e) => {
-  if (!inWork() || !$("ask").hidden || !$("addr-box").hidden || !$("mem-box").hidden || !$("wiz").hidden) return;
+  if (!inWork() || !$("ask").hidden || !$("addr-box").hidden || !$("mem-box").hidden) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = e.target;
   const typing = t.matches && t.matches("input, textarea, [contenteditable]");
   if (mod && k === "f") { e.preventDefault(); locSetView("text"); $("loc-q").focus(); $("loc-q").select(); }
@@ -789,113 +801,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") { if (!$("loc-rep").hidden) locRepToggle(false); else if (locPicked.size) locPickNone(); else if (typing) t.blur(); }
 });
 
-// -- kiểm tra trước khi xuất --
-const QA = [
-  ["todo", "Câu chưa dịch", "Game sẽ hiện nguyên chữ gốc ở những câu này."],
-  ["err", "Câu dịch lỗi", "Model trả lỗi. Bấm Dịch tiếp để thử lại, hoặc dịch tay."],
-  ["warn", "Câu thiếu mã của game", "Bản dịch làm rơi tên biến, mã màu hoặc mã điều khiển. Game có thể hiện sai tên hoặc lỗi."],
-  ["long", "Câu có thể tràn khung", "Câu dịch dài hơn khung thoại hoặc dài gấp đôi bản gốc."],
-  ["mixed", "Dịch không thống nhất", "Cùng một câu gốc nhưng đang có nhiều bản dịch khác nhau."],
-  ["addr", "Câu sai xưng hô", "Bản dịch dùng đại từ khác với cách xưng hô đã đặt cho nhân vật nói câu đó."],
-  ["same", "Câu giống hệt bản gốc", "Có thể là tên riêng (đúng), hoặc là câu bị bỏ sót."],
-  ["review", "Câu chưa duyệt", "Câu đã dịch nhưng chưa ai xem lại. Không bắt buộc duyệt hết mới xuất."],
-];
-const QA_BLOCK = ["err", "warn"];
-let qaReport = null, qaTimer = null, qaCat = "", qaRows = [], qaTotal = 0, qaCur = null, qaSeq = 0, qaPackFor = null;
-function qaHtml(r, compact) {
-  return QA.filter(([k]) => !compact || r[k]).map(([k, name, why]) => `<div class="qrow${r[k] ? (QA_BLOCK.includes(k) ? " bad" : " warn") : " ok"}${!compact && k === qaCat ? " cur" : ""}" data-qa="${k}" title="${why}">
-    <span class="num">${r[k] ? nf(r[k]) : `<svg class="i"><use href="#i-check"/></svg>`}</span><div><b>${name}</b><small>${why}</small></div></div>`).join("");
-}
-// Bộ cài gồm những gì, đúng theo cài đặt của dự án
-function packParts(x) {
-  const p = [["languages", "Chữ đã dịch", `${nf(x.done)} / ${nf(x.total)} câu`, x.done > 0]];
-  if (x.kind !== "unreal") p.push(["type", "Font có dấu tiếng Việt", x.replace_font ? "có" : "đang tắt", !!x.replace_font]);
-  if (x.voice_swap) p.push(["mic", "Tiếng thay tiếng gốc", x.dub_done ? `${nf(x.dub_done)} đoạn` : "chưa tạo", !!x.dub_done]);
-  if (x.dub_supported) p.push(["mic", "Tiếng lồng", x.dub_done ? (x.dub_include ? `${nf(x.dub_done)} câu` : `${nf(x.dub_done)} câu, đang tắt`) : "chưa tạo", !!(x.dub_done && x.dub_include)]);
-  if (x.kind === "unity") p.push(["package", "Công cụ nạp BepInEx và XUnity", "kèm sẵn", true]);
-  return p;
-}
-function renderQa() {
-  const x = locInfo, r = qaReport; if (!x || !r) return;
-  const must = QA_BLOCK.reduce((n, k) => n + r[k], 0), should = QA.reduce((n, [k]) => n + (QA_BLOCK.includes(k) || k === "review" ? 0 : r[k]), 0);
-  const ver = $("ex-version").value || "1.0";
-  $("qa-steps").innerHTML = `<button class="on${must ? " warn" : ""}" data-s="check"><em>1</em><b>Kiểm tra</b><small>${!r.total ? "chưa có câu nào" : must ? `${nf(must)} câu phải sửa` : should ? `${nf(should)} câu nên xem` : "không còn vấn đề"}</small></button>
-    <button class="${x.installed ? "done" : ""}" data-s="install" title="Chép bản Việt hoá vào game trên máy này để chơi thử"><em>${x.installed ? `<svg class="i"><use href="#i-check"/></svg>` : 2}</em><b>Cài thử vào game</b><small>${x.installed ? "đã cài vào game" : "chưa cài thử"}</small></button>
-    <button data-s="export" title="Đóng thành file zip để gửi cho người chơi"><em>3</em><b>Xuất bộ cài</b><small>bản ${esc(ver)}</small></button>`;
-  $("qa-sum").textContent = r.total ? `${nf(r.total)} câu, đã dịch ${nf(r.total - r.todo)}` : "";
-  const grp = (keys) => qaHtml(r, false).split("</div></div>").filter((s) => keys.some((k) => s.includes(`data-qa="${k}"`))).map((s) => s + "</div></div>").join("");
-  $("loc-qa").innerHTML = `<h6>Phải sửa trước khi xuất</h6>${grp(QA_BLOCK)}<h6>Nên xem</h6>${grp(QA.map((q) => q[0]).filter((k) => !QA_BLOCK.includes(k)))}`;
-  // ô Bộ cài
-  $("qa-pack-eng").textContent = x.engine;
-  $("qa-parts").innerHTML = packParts(x).map(([ic, name, info, on]) => `<div class="${on ? "" : "off"}"><svg class="i"><use href="#i-${ic}"/></svg><b>${name}</b><small>${info}</small></div>`).join("");
-  if (qaPackFor !== x.id) { qaPackFor = x.id; $("ex-version").value = (x.pack && x.pack.version) || "1.0"; $("ex-author").value = (x.pack && x.pack.author) || ""; $("ex-note").value = (x.pack && x.pack.note) || ""; }
-  const n = $("qa-note");
-  n.className = "note" + (must ? " bad" : "");
-  n.textContent = !x.done ? "Chưa có câu nào được dịch nên chưa xuất được." : must ? `Còn ${nf(must)} câu phải sửa. Vẫn xuất được, nhưng những câu này có thể hiện sai trong game.` : r.todo ? `Còn ${nf(r.todo)} câu chưa dịch, game sẽ hiện chữ gốc ở những câu đó.` : "Đã dịch hết, không thiếu mã. Sẵn sàng để xuất.";
-  $("qa-install").disabled = $("loc-install").disabled; $("ex-go").disabled = $("loc-export").disabled;
-  $("qa-install").lastChild.textContent = x.installed ? "Cài lại vào game" : "Cài thử vào game";
-}
-const QA_WHY = { todo: () => "Chưa dịch", err: () => "Model trả lỗi, chưa có bản dịch", warn: (r) => "Thiếu mã " + (r.missing || []).join(" "), long: () => "Có thể tràn khung", mixed: () => "Cùng câu gốc, nhiều bản dịch", same: () => "Giống hệt bản gốc", addr: (r) => "Dùng \u201c" + (r.addr || []).join(", ") + "\u201d", review: () => "Chưa duyệt" };
-function renderQaRows() {
-  const name = (QA.find((q) => q[0] === qaCat) || [])[1] || "";
-  $("qa-list-sum").textContent = name ? `${T(name)} · ${T(`${nf(qaTotal)} câu`)}` : "";
-  const cls = QA_BLOCK.includes(qaCat) ? "bad" : "warn";
-  $("qa-rows").innerHTML = `<div class="srow qlrow hd"><span>#</span><span>File</span><span>Câu gốc</span><span>Bản dịch</span><span>Vấn đề</span><span></span></div>`
-    + (qaRows.length ? qaRows.map((r) => `<div class="srow qlrow${r.i === qaCur ? " cur" : ""}" data-i="${r.i}"><span class="n">${r.i + 1}</span><span class="f" title="${esc(r.file)}">${esc(baseName(r.file))}</span><span class="s">${esc(r.src)}</span><span>${esc(r.dst)}</span><span class="w ${cls}">${esc(QA_WHY[qaCat] ? QA_WHY[qaCat](r) : "")}</span><button class="ib" title="Mở câu này ở Việt hoá để sửa"><svg class="i"><use href="#i-open"/></svg></button></div>`).join("")
-      + (qaRows.length < qaTotal ? `<button class="btn" id="qa-more">Xem thêm (${nf(qaRows.length)}/${nf(qaTotal)} câu)</button>` : "")
-      : `<div class="empty">${qaReport && !qaReport.total ? "Chưa có câu nào để kiểm tra." : "Không còn việc nào ở mục này."}</div>`);
-}
-async function qaRowsLoad(reset) {
-  const seq = ++qaSeq;
-  try {
-    const page = await invoke("loc_rows", { filter: qaCat, query: "", file: "", offset: reset ? 0 : qaRows.length });
-    if (seq !== qaSeq) return;
-    qaRows = reset ? page.rows : qaRows.concat(page.rows); qaTotal = page.total;
-  } catch (e) { qaRows = []; qaTotal = 0; toast(String(e)); }
-  renderQaRows();
-  if (reset) { $("qa-rows").scrollTop = 0; if (!qaRows.some((r) => r.i === qaCur)) qaSelect(qaRows.length ? qaRows[0].i : null); }
-}
-async function qaSelect(i) {
-  qaCur = i;
-  $$("#qa-rows .qlrow").forEach((el) => el.classList.toggle("cur", el.dataset.i !== undefined && +el.dataset.i === i));
-  let d = null;
-  if (i != null) { try { d = await invoke("loc_detail", { i }); } catch (e) {} }
-  if (i === qaCur) pvFill(d, $("qa-pv"), $("qa-pv-foot"), $("qa-pv-title"), "Chọn một việc trong danh sách để xem câu đó hiện ra trong game thế nào.");
-}
-// Mở câu ở không gian Việt hoá, lọc đúng loại việc đang xem
-async function qaOpen(i) {
-  $("loc-filter").value = qaCat || "all"; $("loc-q").value = ""; locFile = ""; locSetView("text");
-  await locLoad(true);
-  if (locRows.some((r) => r.i === i)) locSelect(i);
-}
-async function qaLoad() {
-  if (!locInfo) return;
-  try { qaReport = await invoke("loc_qa"); } catch (e) { return toast(String(e)); }
-  const r = qaReport;
-  if (!qaCat || !r[qaCat]) qaCat = QA_BLOCK.find((k) => r[k]) || (QA.find(([k]) => r[k]) || QA[0])[0];
-  renderQa(); await qaRowsLoad(true);
-}
-function qaLoadSoon() { clearTimeout(qaTimer); qaTimer = setTimeout(qaLoad, 300); }
-$("loc-qa").addEventListener("click", (e) => {
-  const row = e.target.closest("[data-qa]"); if (!row) return;
-  qaCat = row.dataset.qa; renderQa(); qaRowsLoad(true);
-});
-$("qa-rows").addEventListener("click", (e) => {
-  if (e.target.closest("#qa-more")) return qaRowsLoad(false);
-  const row = e.target.closest("[data-i]"); if (!row) return;
-  if (e.target.closest(".ib")) return qaOpen(+row.dataset.i);
-  qaSelect(+row.dataset.i);
-});
-$("qa-rows").addEventListener("dblclick", (e) => { const row = e.target.closest("[data-i]"); if (row) qaOpen(+row.dataset.i); });
-$("qa-again").onclick = async () => { await qaLoad(); toast("Đã kiểm tra lại"); };
-$("qa-install").onclick = () => $("loc-install").click();
-$("qa-steps").addEventListener("click", (e) => {
-  const s = e.target.closest("[data-s]"); if (!s) return;
-  if (s.dataset.s === "install") $("loc-install").click();
-  else if (s.dataset.s === "export") $("ex-version").focus();
-  else $("loc-qa").querySelector(".qrow")?.scrollIntoView({ block: "nearest" });
-});
-$("ex-version").addEventListener("input", () => renderQa());
+// -- kiểm tra trước khi xuất: màn Xuất nằm ở xuat.js (qaLoad, qaLoadSoon, qaOpen) --
 
 // -- so sánh: bản game mới với bản cũ, và lấy bản dịch từ một bản đã Việt hoá --
 let cmpBorrow = null;
@@ -941,14 +847,7 @@ $("loc-cmp").addEventListener("click", async (e) => {
 $("loc-cmp").addEventListener("change", async (e) => { if (e.target.id === "cmp-over") { try { await cmpRun(cmpBorrow.path, e.target.checked, true); } catch (x) { toast(String(x)); } } });
 
 // -- xuất bộ cài: nút trên thanh trên cùng đưa tới ô Bộ cài của không gian Kiểm tra và xuất --
-$("loc-export").onclick = () => { if (!locInfo) return; locSetView("qa"); $("ex-version").focus(); $("ex-version").select(); };
-$("ex-go").onclick = async () => {
-  // Giọng diễn viên game (Xưởng giọng) chỉ dùng nội bộ: hỏi lại trước khi đóng tiếng vào bộ cài
-  const internal = locInfo?.dub_include ? await rawInvoke("vlab_internal_used").catch(() => []) : [];
-  if (internal.length && !(await ask({ title: "Bộ cài có giọng chỉ dùng nội bộ", text: "Tiếng đọc trong bộ cài này dùng giọng làm từ giọng diễn viên của game. Giọng này chỉ nên dùng thử nội bộ, không phát hành khi chưa có sự đồng ý của người đó. Vẫn xuất?", yes: "Vẫn xuất" }))) return;
-  locSay("loc_export", { version: $("ex-version").value, author: $("ex-author").value, note: $("ex-note").value });
-};
-
+$("loc-export").onclick = () => { if (!locInfo) return; locSetView("qa"); };
 listen("loc-rows", (e) => {
   const known = new Set(locRows.map((y) => y.i));
   e.payload.forEach(locPutRow);
@@ -979,13 +878,28 @@ function locSetView(v) {
   if (locView === "dub" && v !== "dub") tlPause();
   locView = v;
   $$("#loc-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  $("loc-view-over").hidden = v !== "over";
+  $("loc-view-voice").hidden = v !== "voice";
+  if (window.gvDock) gvDock(v === "voice");
   $("loc-view-text").hidden = v !== "text";
   $("loc-view-dub").hidden = v !== "dub";
+  $("loc-view-say").hidden = v !== "say";
+  $("loc-view-vh").hidden = v !== "vh";
+  if (v === "text") document.querySelector('#loc-tabs button[data-v="vh"]').classList.add("on");
+  if (v === "dub") document.querySelector('#loc-tabs button[data-v="say"]').classList.add("on");
   $("loc-view-qa").hidden = v !== "qa";
+  $("loc-view-src").hidden = v !== "src";
+  $("loc-view-cast").hidden = v !== "cast";
   if (v === "text" && dubTouched) { dubTouched = false; locLoad(true); }
   if (v === "text") applyLayout();
   if (v === "dub") dubLoad(true);
   if (v === "qa") qaLoad();
+  if (v === "src" && window.srcOpen) srcOpen();
+  if (v === "cast" && window.castOpen) castOpen();
+  if (v === "over" && window.overOpen) overOpen();
+  if (v === "voice" && window.voiceOpen) voiceOpen();
+  if (v === "say" && window.sayOpen) sayOpen();
+  if (v === "vh" && window.vhOpen) vhOpen();
 }
 $$("#loc-tabs button").forEach((b) => (b.onclick = () => locSetView(b.dataset.v)));
 
@@ -1058,16 +972,27 @@ function showKeys() {
 }
 function menuItems(name) {
   const x = locInfo, work = inWork(), run = !!(x && x.running);
-  if (name === "file") return [
-    ["plus", "Dự án mới…", () => openWizard()],
-    ...(work ? [["home", "Về màn hình dự án", click("loc-back")], null,
-      ["pencil", "Đổi tên dự án…", click("loc-name-btn")], ["folder-open", "Mở thư mục game", () => invoke("loc_reveal").catch((e) => toast(String(e)))], null,
-      ["download", "Cài thử vào game", click("loc-install"), { off: $("loc-install").disabled }],
-      ...(x.installed ? [["trash", "Gỡ bản Việt hoá khỏi game", click("loc-uninstall")]] : []),
-      ["upload", "Xuất bộ cài…", click("loc-export"), { off: $("loc-export").disabled }]] : []), null,
-    ["settings", "Cài đặt", () => { if (work) $("loc-back").click(); go("settings"); }],
-    ["x", "Thoát", () => win.close()]];
+  if (name === "file") {
+    const recent = [...locList].sort((a, b) => (b.modified || 0) - (a.modified || 0)).slice(0, 5);
+    return [
+      ["file-plus", "Dự án mới…", () => startHome("new"), { key: "Ctrl+N" }],
+      ["folder-open", "Mở dự án…", () => startHome("open"), { key: "Ctrl+O" }],
+      ...(recent.length ? ["Mở gần đây", ...recent.map((p) => ["", p.name, () => openProject(p.id), { off: work && x.id === p.id }])] : []), null,
+      ["folder-plus", "Thêm game từ thư mục…", () => startHome("add"), { key: "Ctrl+Shift+O" }], null,
+      ["save", "Lưu", saveProject, { key: "Ctrl+S", off: !work }],
+      ["", "Lưu thành…", saveProjectAs, { key: "Ctrl+Shift+S", off: !work }],
+      ["", "Đóng dự án", click("loc-back"), { key: "Ctrl+W", off: !work }],
+      ...(work ? [null,
+        ["pencil", "Đổi tên dự án…", click("loc-name-btn")], ["folder-open", "Mở thư mục game", () => invoke("loc_reveal").catch((e) => toast(String(e)))],
+        ["download", "Cài thử vào game", click("loc-install"), { off: $("loc-install").disabled }],
+        ...(x.installed ? [["trash", "Gỡ bản Việt hoá khỏi game", click("loc-uninstall")]] : []),
+        ["upload", "Xuất bộ cài…", click("loc-export"), { off: $("loc-export").disabled }]] : []), null,
+      ...(vsOn() ? [["library", "Giọng nói", () => leaveTo("vault")]] : []),
+      ["settings", "Cài đặt", () => leaveTo("settings"), { key: "Ctrl+," }],
+      ["x", "Thoát", () => win.close()]];
+  }
   if (name === "help") return [["keyboard", "Phím tắt", showKeys], ["info", "Giới thiệu Genstream Studio", () => { if (work) $("loc-back").click(); go("settings"); }]];
+  if (name === "view" && !work) return startViewMenu();
   if (!work) return [];
   if (name === "edit") return [
     ["undo", "Hoàn tác", () => locUndo(false), { key: "Ctrl+Z", off: run || !x.can_undo }], ["redo", "Làm lại", () => locUndo(true), { key: "Ctrl+Y", off: run || !x.can_redo }], null,
@@ -1078,8 +1003,8 @@ function menuItems(name) {
   if (name === "view") return ["Các ô của Việt hoá",
     ...PANES.map(([k, label], n) => ["", label, () => toText(() => paneToggle(k)), { check: !paneHidden(k), key: `Ctrl+${n + 1}` }]),
     ["", "Phóng to Bảng câu", () => toText(rowsMax), { check: !!layout.max, key: "Ctrl+M" }], null, "Không gian làm việc",
-    ["", "Việt hoá", () => locSetView("text"), { check: locView === "text", key: "F5" }],
-    ["", "Lồng tiếng", () => locSetView("dub"), { check: locView === "dub", key: "F6", off: !x.dub_supported }],
+    ["", "Việt hoá", () => locSetView("vh"), { check: locView === "vh" || locView === "text", key: "F5" }],
+    ["", "Lồng tiếng", () => locSetView("say"), { check: locView === "say" || locView === "dub", key: "F6", off: !dubCan(x) }],
     ["", "Kiểm tra và xuất", () => locSetView("qa"), { check: locView === "qa", key: "F7" }], null,
     ["", "Về bố cục mặc định", layoutReset, { check: false }]];
   if (name === "project") return [
@@ -1087,34 +1012,47 @@ function menuItems(name) {
     ["replay", "Lấy chữ lại từ game", () => locDo("loc_extract", {}, true, "Đã đọc lại chữ từ game"), { off: run }],
     ...(x.kind === "unity" ? [[x.collecting ? "stop" : "play", x.collecting ? "Dừng thu chữ lúc chơi" : "Thu chữ lúc chơi", () => locDo("loc_collect", { on: !x.collecting })]] : []), null,
     ["book-a", "Thuật ngữ của dự án", () => toText(() => libSet("terms"))], ["memory", "Bộ nhớ dịch…", openMemBox], null,
-    ["git", "So sánh với bản game mới", () => toText(() => libSet("cmp"))], ["download", "Lấy bản dịch từ bản đã Việt hoá…", () => toText(() => { libSet("cmp"); $("cmp-borrow").click(); })]];
+    ["git", "So sánh với bản game mới", () => toText(() => libSet("cmp"))], ["download", "Lấy bản dịch từ bản đã Việt hoá…", () => toText(() => { libSet("cmp"); $("cmp-borrow").click(); })],
+    // Việc của lồng tiếng nằm ở đây, không có menu riêng trùng tên với tab Lồng tiếng
+    ...(dubCan(x) ? [null, "Lồng tiếng", ...menuItems("dub").filter((m) => m && m[1] !== "Mở màn Lồng tiếng")] : [])];
   if (name === "translate") return [
     [run ? "stop" : "play", run ? "Dừng dịch" : x.done && x.done < x.total ? "Dịch tiếp" : "Dịch", click("loc-run"), { off: $("loc-run").disabled }],
     ["replay", "Dịch lại từ đầu…", click("loc-redo"), { off: $("loc-redo").disabled }],
     ["replay", "Dịch lại câu đang chọn", () => toText(click("in-redo")), { off: locCur == null || run }], null,
+    ["sliders", "Cách dịch: dịch vụ, phong cách, lời nhắc…", () => howOpen()],
     ["address", "Cách xưng hô theo nhân vật…", openAddrBox],
     ["sparkles", "Model dịch và phong cách của dự án", () => toText(() => { if (paneHidden("insp")) paneToggle("insp"); locSetSide("proj"); })], null, "Lọc Bảng câu",
     ...[["all", "Tất cả câu"], ["todo", "Chưa dịch"], ["err", "Dịch lỗi"], ["warn", "Thiếu mã"], ["long", "Tràn khung"], ["addr", "Sai xưng hô"], ["review", "Chưa duyệt"]].map(([v, label]) => ["", label, () => setFilter(v), { check: $("loc-filter").value === v }])];
   if (name === "dub") return [
-    ["mic", "Mở không gian Lồng tiếng", () => locSetView("dub"), { key: "F6", off: !x.dub_supported }],
+    ["mic", "Mở màn Lồng tiếng", () => locSetView("say"), { key: "F6", off: !dubCan(x) }],
     ["play", x.dubbing ? "Dừng tạo tiếng" : "Tạo tiếng tiếp", () => { locSetView("dub"); setTimeout(click("dub-run"), 400); }, { off: !dubCan(x) }],
     ["vol-on", "Nghe câu đang chọn", () => toText(click("in-play")), { off: !$("in-play") || $("in-play").disabled }], null,
     ["", x.dub_include ? "Bỏ tiếng khỏi bộ cài" : "Kèm tiếng vào bộ cài", () => locDo("loc_dub_include", { on: !x.dub_include }), { off: !x.dub_done }]];
   return [];
 }
-const MENUS = [["file", "Tệp"], ["edit", "Sửa"], ["view", "Xem"], ["project", "Dự án"], ["translate", "Dịch"], ["dub", "Lồng tiếng"], ["help", "Trợ giúp"]];
+const MENUS = [["file", "Tệp"], ["edit", "Sửa"], ["view", "Xem"], ["project", "Dự án"], ["translate", "Dịch"], ["help", "Trợ giúp"]];
+// Rời dự án đang mở (nếu có) rồi sang một trang của màn hình chính
+async function leaveTo(page) { if (inWork()) await $("loc-back").onclick(); go(page); }
+// Lưu: Studio vẫn tự lưu sau mỗi thay đổi; lệnh này ghi ngay và báo lại cho yên tâm
+async function saveProject() { if (!inWork()) return; try { await invoke("loc_save"); toast("Đã lưu dự án"); } catch (e) { toast(String(e)); } }
+async function saveProjectAs() {
+  if (!inWork()) return;
+  const name = await ask({ title: "Lưu thành dự án mới", text: "Tạo một bản sao của dự án này với tên mới. Dự án đang mở giữ nguyên.", input: locInfo.name + " (bản sao)", yes: "Lưu" });
+  if (!name) return;
+  try { const id = await invoke("loc_duplicate", { id: locInfo.id }); await invoke("loc_rename", { id, name }); await locRefreshInfo(); toast(`Đã lưu thành ${name}`); } catch (e) { toast(String(e)); }
+}
 function renderMenuBar() {
   const work = inWork();
-  $("mbar").innerHTML = MENUS.filter(([k]) => work || k === "file" || k === "help").map(([k, label]) => `<button data-m="${k}">${label}</button>`).join("");
+  $("mbar").innerHTML = MENUS.filter(([k]) => work || k === "file" || k === "view" || k === "help").map(([k, label]) => `<button data-m="${k}">${label}</button>`).join("");
 }
 function openMenu(b) { const r = b.getBoundingClientRect(); showMenu(r.left, r.bottom + 2, menuItems(b.dataset.m), b); }
 $("mbar").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; if (menuOwner === b) hideMenu(); else openMenu(b); });
 // Đang mở một menu thì rê sang tên menu khác là mở menu đó
 $("mbar").addEventListener("mouseover", (e) => { const b = e.target.closest("[data-m]"); if (b && menuOwner && menuOwner !== b && menuOwner.closest("#mbar")) openMenu(b); });
 document.addEventListener("keydown", (e) => {
-  if (!inWork() || !$("ask").hidden || !$("wiz").hidden || !$("mem-box").hidden || !$("addr-box").hidden) return;
+  if (!inWork() || !$("ask").hidden || !$("mem-box").hidden || !$("addr-box").hidden) return;
   const mod = e.ctrlKey || e.metaKey;
-  if (e.key === "F5" || e.key === "F6" || e.key === "F7") { e.preventDefault(); const v = { F5: "text", F6: "dub", F7: "qa" }[e.key]; if (v !== "dub" || locInfo.dub_supported) locSetView(v); }
+  if (e.key === "F5" || e.key === "F6" || e.key === "F7") { e.preventDefault(); const v = { F5: "vh", F6: "say", F7: "qa" }[e.key]; if (v !== "say" || dubCan(locInfo)) locSetView(v); }
   else if (mod && /^[1-4]$/.test(e.key) && locView === "text") { e.preventDefault(); paneToggle(PANES[+e.key - 1][0]); }
   else if (mod && e.key.toLowerCase() === "m" && locView === "text") { e.preventDefault(); rowsMax(); }
 });
@@ -1543,7 +1481,7 @@ async function vmListen() {
   let plan; try { plan = await rawInvoke("loc_vmap_listen_plan", { ns }); } catch (e) { return toast(String(e)); }
   if (plan.problem) return toast(plan.problem);
   const fresh = plan.clips - plan.cached;
-  if (fresh && !(await ask({ title: `Nghe chép lời ${nf(plan.clips)} đoạn tiếng gốc?`, text: `Studio gửi tiếng gốc của ${nf(fresh)} đoạn tới ElevenLabs để nghe ra chữ${plan.cached ? `, ${nf(plan.cached)} đoạn còn lại đã có bản chép lời lưu sẵn` : ""}. ElevenLabs tính vào hạn mức tài khoản của bạn theo độ dài tiếng. Áp dụng cho các đoạn đang liệt kê trong bảng, tối đa 100 đoạn mỗi lần.`, yes: "Nghe chép lời" }))) return;
+  if (fresh && !(await ask({ title: `Nghe chép lời ${nf(plan.clips)} đoạn tiếng gốc?`, text: `Studio gửi tiếng gốc của ${nf(fresh)} đoạn tới ${plan.via === "server" ? "server giọng riêng của bạn (Whisper)" : "ElevenLabs"} để nghe ra chữ${plan.cached ? `, ${nf(plan.cached)} đoạn còn lại đã có bản chép lời lưu sẵn` : ""}. ${plan.via === "server" ? "Không tính phí dịch vụ ngoài." : "ElevenLabs tính vào hạn mức tài khoản của bạn theo độ dài tiếng."} Áp dụng cho các đoạn đang liệt kê trong bảng, tối đa 100 đoạn mỗi lần.`, yes: "Nghe chép lời" }))) return;
   vm.listening = `Đang nghe 0 / ${nf(plan.clips)}`; renderVmTable();
   try {
     const r = await rawInvoke("loc_vmap_listen", { ns });
@@ -1743,6 +1681,7 @@ listen("loc-dub-done", (e) => {
   if (r.failed) toast(`Tạo được ${nf(r.made)} câu, ${nf(r.failed)} câu lỗi: ${r.error}`);
   else if (!r.stopped) toast(locInfo && locInfo.voice_swap ? `Đã tạo tiếng Việt cho ${nf(r.made)} đoạn. Lần Cài thử hoặc Xuất tới sẽ đóng các đoạn này vào gói mod.` : `Đã tạo tiếng cho ${nf(r.made)} câu. Nghe duyệt trên timeline, rồi bật Kèm tiếng vào bộ cài ở mục Cách đọc.`);
   if (locView === "dub") dubLoad(false);
+  if (locView === "say" && window.sayOpen) sayOpen();
 });
 
 // -- timeline của cảnh --
@@ -2089,8 +2028,6 @@ locRefresh();
 
 // ---- màn hình dự án ----
 // Lưới dự án gần đây: tìm, sắp xếp, lưới hoặc danh sách; menu trên từng thẻ (mở, đổi tên, nhân bản, xoá).
-let projView = "grid";
-try { projView = localStorage.getItem("proj-view") === "list" ? "list" : "grid"; } catch (e) {}
 const COVERS = ["#5a3d6b,#2b2440", "#3b4a6b,#1d2233", "#2f4f5a,#182428", "#7a4560,#3a2030", "#4a5a3a,#22291c", "#6b4a2f,#2e2118", "#2f5a4c,#16261f", "#4d3f6e,#211c33"];
 function coverOf(x) { let h = 0; for (const c of x.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `linear-gradient(140deg,${COVERS[h % COVERS.length]})`; }
 function initials(name) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join(""); }
@@ -2112,50 +2049,21 @@ function renderHome() {
   $("app").classList.toggle("home", !work);
   $("home").hidden = work; $("work").hidden = !work;
   $("top-proj").hidden = $("loc-tabs").hidden = $("top-acts").hidden = !work;
-  $("nav-count").textContent = locList.length || "";
+  $("go-home").classList.toggle("on", !work);
+  // Tiếng gốc và Giọng nhân vật: game phát tiếng thoại từ file tiếng có sẵn (thay tiếng gốc)
+  $$("#loc-tabs .vswap").forEach((b) => (b.hidden = !(work && locInfo && locInfo.voice_swap)));
+  if (work && !(locInfo && locInfo.voice_swap) && (locView === "src" || locView === "cast" || locView === "voice")) locSetView("over");
   renderMenuBar();
   if (work && locView === "text") applyLayout();
   if (!work) renderProjects();
 }
-function projCard(x) {
-  const t = pctOf(x.done, x.total), v = pctOf(x.dub_done, x.dub_lines);
-  const tags = [`<span class="tag">${esc(x.engine)}</span>`];
-  if (x.running) tags.push(`<span class="tag run">đang dịch ${t}%</span>`);
-  if (x.dubbing) tags.push(`<span class="tag run">đang tạo tiếng</span>`);
-  if (!x.exists) tags.push(`<span class="tag err">mất thư mục game</span>`);
-  else if (x.new_lines) tags.push(`<span class="tag warn">${nf(x.new_lines)} câu mới của game</span>`);
-  else if (x.installed) tags.push(`<span class="tag ok">đã cài vào game</span>`);
-  const when = x.running ? "Đang dịch" : x.dubbing ? "Đang tạo tiếng" : ago(x.modified);
-  return `<div class="pc${x.running || x.dubbing ? " run" : ""}" data-id="${esc(x.id)}" tabindex="0" title="${esc(x.root)}">
-    <div class="cv" style="background:${coverOf(x)}">${esc(initials(x.name))}<div class="tags">${tags.join("")}</div><button class="more" title="Thêm thao tác"><svg class="i"><use href="#i-more"/></svg></button></div>
-    <div class="in"><b>${esc(x.name)}</b><small>${esc(when)}${x.pack && x.pack.version ? ` · bản ${esc(x.pack.version)}` : ""}</small>
-    <div class="bars"><span>Dịch</span><i><u style="width:${t}%"></u></i><span>${x.total ? t + "%" : "chưa có chữ"}</span>
-    <span>Tiếng</span>${x.dub_supported ? `<i><u class="v" style="width:${v}%"></u></i><span>${v}%</span>` : `<i></i><span class="na">chưa hỗ trợ</span>`}</div></div></div>`;
-}
-function renderProjects() {
-  const q = $("proj-q").value.trim().toLowerCase(), sort = $("proj-sort").value;
-  const list = locList.filter((x) => !q || x.name.toLowerCase().includes(q));
-  const ratio = (x) => (x.total ? x.done / x.total : 0);
-  if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name, "vi"));
-  else if (sort === "least") list.sort((a, b) => ratio(a) - ratio(b));
-  else if (sort === "most") list.sort((a, b) => ratio(b) - ratio(a));
-  else list.sort((a, b) => (b.modified || 0) - (a.modified || 0));
-  $("proj-head").hidden = !locList.length;
-  $("proj-empty").hidden = locList.length > 0;
-  $("proj-nohit").hidden = !(locList.length && !list.length);
-  $("proj-n").textContent = locList.length ? `${locList.length} dự án` : "";
-  $$("#proj-view button").forEach((b) => b.classList.toggle("on", b.dataset.m === projView));
-  $("proj-grid").className = projView;
-  $("proj-grid").innerHTML = list.map(projCard).join("");
-}
-$("proj-q").addEventListener("input", renderProjects);
-$("proj-sort").onchange = renderProjects;
-$$("#proj-view button").forEach((b) => (b.onclick = () => { projView = b.dataset.m; try { localStorage.setItem("proj-view", projView); } catch (e) {} renderProjects(); }));
+// Hàng Tiếp tục và lưới game của màn Bắt đầu nằm ở batdau.js
+function renderProjects() { if (window.startRender) startRender(); }
 
 async function openProject(id) {
   locHome = false;
   if (locInfo && locInfo.id === id) renderLocSide(); else await locDo("loc_open", { id });
-  if (!locInfo || locInfo.id !== id) { locHome = true; renderHome(); } else loadProjSettings();
+  if (!locInfo || locInfo.id !== id) { locHome = true; renderHome(); } else { loadProjSettings(); locSetView("over"); }
 }
 async function renameProject(x) {
   const name = await ask({ title: "Đổi tên dự án", input: x.name, yes: "Lưu" });
@@ -2189,15 +2097,15 @@ function projMenu(x, px, py) {
 }
 const projOf = (el) => locList.find((y) => y.id === el.dataset.id);
 $("proj-grid").addEventListener("click", (e) => {
-  const el = e.target.closest(".pc"); if (!el) return;
+  const el = e.target.closest("[data-id]"); if (!el) return;
   const x = projOf(el); if (!x) return;
   const more = e.target.closest(".more");
   if (more) { const r = more.getBoundingClientRect(); return projMenu(x, r.right - 200, r.bottom + 4); }
   openProject(x.id);
 });
-$("proj-grid").addEventListener("contextmenu", (e) => { const el = e.target.closest(".pc"); if (!el) return; e.preventDefault(); const x = projOf(el); if (x) projMenu(x, e.clientX, e.clientY); });
+$("proj-grid").addEventListener("contextmenu", (e) => { const el = e.target.closest("[data-id]"); if (!el) return; e.preventDefault(); const x = projOf(el); if (x) projMenu(x, e.clientX, e.clientY); });
 $("proj-grid").addEventListener("keydown", (e) => {
-  const el = e.target.closest(".pc"); if (!el) return;
+  const el = e.target.closest("[data-id]"); if (!el) return;
   const x = projOf(el); if (!x) return;
   if (e.key === "Enter") openProject(x.id);
   else if (e.key === "F2") renameProject(x);
@@ -2212,136 +2120,29 @@ $("loc-back").onclick = async () => {
   go("projects");
 };
 $("loc-name-btn").onclick = () => locInfo && renameProject(locInfo);
+// Nút Trang chủ cạnh logo: trong dự án thì về danh sách dự án, ở màn hình chính thì mở trang Dự án
+$("go-home").onclick = () => { if (inWork()) $("loc-back").click(); else go("projects"); };
+$("st-set").onclick = () => go("settings");
+$("st-vault").onclick = () => go("vault");
+// Lệnh dự án có phím tắt ở mọi màn hình, như các app studio khác
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !$("ask").hidden || !$("mem-box").hidden || !$("addr-box").hidden) return;
+  const k = e.key.toLowerCase();
+  if (k === "n" && !e.shiftKey) { e.preventDefault(); startHome("new"); }
+  else if (k === "o") { e.preventDefault(); startHome(e.shiftKey ? "add" : "open"); }
+  else if (k === "s" && inWork()) { e.preventDefault(); if (e.shiftKey) saveProjectAs(); else saveProject(); }
+  else if (k === "w" && inWork()) { e.preventDefault(); $("loc-back").click(); }
+  else if (k === "k" && !inWork()) { e.preventDefault(); startHome("open"); }
+  else if (k === ",") { e.preventDefault(); leaveTo("settings"); }
+});
 
-// ---- tạo dự án: ba bước ----
-// 1 chọn thư mục game -> 2 Studio báo loại game và số chữ -> 3 đặt tên, chọn model, giọng -> tạo và mở
-let wiz = null;
-const WIZ_STEPS = ["Chọn game", "Kiểm tra", "Thiết lập"];
-function openWizard(path) {
-  wiz = { step: 1, path: "", probe: null, error: "", busy: false, name: "", engine: "", style: "", use_common: true, dub: true, voice: "google", keep: true, src: cfg.translate.source_lang, dst: cfg.translate.target_lang };
-  $("wiz").hidden = false;
-  renderWizard();
-  if (path) wizProbe(path);
-  if (!dubVoices) rawInvoke("loc_dub_voices").then((v) => { dubVoices = v; if (wiz && wiz.step === 3) renderWizard(); }).catch(() => {});
-}
-function closeWizard() { $("wiz").hidden = true; wiz = null; if (voiceAudio) voiceAudio.pause(); }
-async function wizProbe(path) {
-  wiz.busy = true; wiz.error = ""; wiz.path = path; renderWizard();
-  try {
-    const p = await rawInvoke("loc_probe", { path });
-    if (!wiz) return;
-    wiz.probe = p; wiz.name = p.name; wiz.dub = p.dub_supported; wiz.step = 2;
-  } catch (e) { if (!wiz) return; wiz.error = String(e); wiz.probe = null; wiz.step = 1; }
-  wiz.busy = false; renderWizard();
-}
-async function wizPick() {
-  try { wizProbe(await rawInvoke("loc_pick_folder", { title: "Chọn thư mục cài game" })); } catch (e) { if (!locCancelled(e)) toast(String(e)); }
-}
-function wizCheck(ok, title, sub) {
-  return `<p class="${ok ? "" : "w"}"><svg class="i"><use href="#i-${ok ? "check" : "warn"}"/></svg><span>${title}${sub ? `<small>${sub}</small>` : ""}</span></p>`;
-}
-function renderWizard() {
-  if (!wiz) return;
-  const w = wiz, p = w.probe;
-  $("wiz-steps").innerHTML = WIZ_STEPS.map((t, i) => `<span class="${i + 1 < w.step ? "done" : i + 1 === w.step ? "on" : ""}"><em>${i + 1 < w.step ? `<svg class="i"><use href="#i-check"/></svg>` : i + 1}</em>${t}</span>`).join("<i></i>");
-  let body = "", foot = "";
-  if (w.step === 1) {
-    body = `<div class="dz${w.busy ? " busy" : ""}"><div><svg class="i"><use href="#i-folder"/></svg>
-      <b>${w.busy ? "Đang đọc thư mục game..." : "Kéo thả thư mục game vào đây"}</b>
-      <span>${w.busy ? esc(w.path) : "Thư mục có file chạy game. Ví dụ: D:\\Games\\Tên game"}</span>
-      ${w.busy ? "" : `<button class="btn primary big" id="wiz-pick"><svg class="i"><use href="#i-folder"/></svg>Chọn thư mục</button>`}</div></div>
-      ${w.error ? `<div class="note err"><svg class="i"><use href="#i-warn"/></svg><span><b>Chưa nhận ra game trong thư mục này.</b> ${esc(w.error)}<br><small>${esc(w.path)}</small></span></div>` : ""}
-      <div class="note"><svg class="i"><use href="#i-info"/></svg><span>Studio chỉ đọc game để lấy chữ ra. File gốc của game không bị sửa cho tới khi bạn bấm Cài thử, và lúc đó Studio sao lưu trước.</span></div>`;
-    foot = `<small>Hỗ trợ Ren'Py, RPG Maker MV/MZ, Unity, Unreal</small><span class="sp"></span><button class="btn" id="wiz-cancel">Huỷ</button><button class="btn primary" disabled>Tiếp tục</button>`;
-  } else if (w.step === 2) {
-    const checks = [
-      p.problem ? wizCheck(false, "Chưa lấy được chữ từ game", esc(p.problem)) : p.lines ? wizCheck(true, "Đọc được chữ của game", `${nf(p.files)} ${p.kind === "unity" ? "bảng chữ" : "file"}, ${nf(p.lines)} câu`) : wizCheck(false, "Chưa đọc được câu nào từ file của game", p.kind === "unity" ? "Chữ sẽ được thu lúc chơi, xem ghi chú bên dưới" : ""),
-      p.dub_supported ? wizCheck(true, "Lồng tiếng được", "Tiếng đọc phát cùng lúc câu thoại hiện ra") : wizCheck(false, `Chưa lồng tiếng được cho game ${esc(p.engine)}`, "Dự án vẫn dịch chữ và xuất bộ cài được"),
-      p.kind === "unreal" ? "" : wizCheck(true, "Phông của game sẽ được thay bằng phông có đủ chữ của ngôn ngữ dịch sang", "Tắt được trong thiết lập dự án"),
-      p.voiced ? wizCheck(false, `${nf(p.voiced)} câu của game đã có tiếng gốc`, "Bạn chọn giữ tiếng gốc hay thay bằng tiếng đọc mới ở bước sau") : "",
-      ...p.notes.map((n) => wizCheck(false, esc(n))),
-      p.existing ? wizCheck(false, `Thư mục này đã có dự án “${esc(p.existing[1])}”`, `Bạn vẫn tạo thêm dự án mới được, hoặc <a id="wiz-open">mở dự án đó</a>`) : "",
-    ].join("");
-    body = `<div class="found"><span class="ic"><svg class="i"><use href="#i-game"/></svg></span><div><b>${esc(p.name)}</b><small>${esc(p.engine)} · ${esc(p.root)}</small></div><button class="btn" id="wiz-pick">Chọn thư mục khác</button></div>
-      <div class="tiles"><div><b>${nf(p.files)}</b><span>file có chữ</span></div><div><b>${nf(p.lines)}</b><span>câu cần dịch</span></div><div><b>${nf(p.speakers)}</b><span>nhân vật có thoại</span></div><div><b>${nf(p.chars)}</b><span>ký tự</span></div></div>
-      <div class="chk">${checks}</div>`;
-    foot = `<span class="sp"></span><button class="btn" id="wiz-back">Quay lại</button><button class="btn primary" id="wiz-next">Tiếp tục</button>`;
-  } else {
-    const eff = w.engine || cfg.translate.engine;
-    const engOpts = `<option value="">Theo mặc định (${esc(engineName(cfg.translate.engine))})</option>` + ENGINES.filter(([id]) => id !== "auto").map(([id, , name]) => `<option value="${id}"${w.engine === id ? " selected" : ""}>${esc(T(name))}${ready(id) ? "" : " " + T("(chưa có key)")}</option>`).join("");
-    const defStyle = (stylesList.find(([k]) => k === cfg.translate.style) || ["", cfg.translate.style])[1];
-    const styleOpts = `<option value="">Theo mặc định (${esc(defStyle)})</option>` + stylesList.map(([k, l]) => `<option value="${k}"${w.style === k ? " selected" : ""}>${esc(l)}</option>`).join("");
-    const voices = dubVoices || [{ id: "google", name: "Google (miễn phí, một giọng nữ)", group: "google" }];
-    const nGloss = Object.keys(cfg.glossary || {}).length;
-    const tInfo = TARGET_INFO[w.dst] || { tags: [] };
-    body = `<div class="wlang"><label>Game đang ở<select id="wiz-src">${langLists.sources.map(([k, l]) => `<option value="${k}"${k === w.src ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-        <span class="ar"><svg class="i"><use href="#i-chev"/></svg></span>
-        <label>Dịch và lồng tiếng sang<select id="wiz-dst">${langLists.targets.map(([k, l]) => `<option value="${k}"${k === w.dst ? " selected" : ""}>${esc(T(l))}${k === cfg.translate.target_lang ? " " + T("(mặc định)") : ""}</option>`).join("")}</select></label>
-        ${tInfo.tags.length ? `<p class="lv">${tInfo.tags.map(langTag).join("")}${tInfo.note ? `<span>${esc(tInfo.note)}</span>` : ""}</p>` : ""}</div>
-      <div class="form"><label class="w2">Tên dự án<input type="text" id="wiz-name" value="${esc(w.name)}" maxlength="80" /></label>
-      <label>Model dịch<select id="wiz-engine">${engOpts}</select></label><label>Phong cách dịch<select id="wiz-style">${styleOpts}</select></label></div>
-      ${ready(eff) ? "" : `<div class="note err"><svg class="i"><use href="#i-warn"/></svg><span>${esc(LABELS[eff] || eff)} chưa có API key. Bạn vẫn tạo dự án được, nhập key ở trang Model dịch trước khi bấm Dịch.</span></div>`}
-      <label class="swrow"><div>Dùng từ điển chung<small>${T(nGloss ? `${nf(nGloss)} từ trong từ điển chung được áp dụng cho dự án này` : "Từ điển chung đang trống")}${T(". Từ điển riêng của dự án thêm sau trong dự án.")}</small></div><input type="checkbox" class="switch" id="wiz-common"${w.use_common ? " checked" : ""} /></label>
-      ${p.dub_supported ? `<label class="swrow"><div>Lồng tiếng cho game này<small>Tắt thì bộ cài chỉ có chữ. Bật lại được bất cứ lúc nào.</small></div><input type="checkbox" class="switch" id="wiz-dub"${w.dub ? " checked" : ""} /></label>
-      <div class="swrow${w.dub ? "" : " off"}"><div>Giọng mặc định<small>Giọng cho nhân vật chưa được gán giọng riêng</small></div><select id="wiz-voice"${w.dub ? "" : " disabled"}>${voices.map((v) => `<option value="${esc(v.id)}"${w.voice === v.id ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select><button class="btn ico" id="wiz-hear" title="Nghe thử giọng này"${w.dub ? "" : " disabled"}><svg class="i"><use href="#i-play"/></svg></button></div>
-      ${p.voiced && p.kind === "renpy" ? `<label class="swrow${w.dub ? "" : " off"}"><div>Giữ tiếng gốc ở ${nf(p.voiced)} câu game đã có tiếng<small>Chỉ lồng tiếng Việt cho câu chưa có tiếng</small></div><input type="checkbox" class="switch" id="wiz-keep"${w.keep ? " checked" : ""}${w.dub ? "" : " disabled"} /></label>` : ""}` : ""}
-      <div class="est"><span>Sẽ dịch <b>${nf(p.lines)} câu</b>, khoảng <b>${nf(p.chars)} ký tự</b> gửi tới ${esc(engineName(eff))}</span>${p.dub_supported && w.dub ? `<span>Lời thoại để đọc: khoảng <b>${nf(p.dialogue_chars)} ký tự</b></span>` : ""}</div>`;
-    foot = `<small>Mọi thiết lập đều đổi lại được trong dự án</small><span class="sp"></span><button class="btn" id="wiz-back">Quay lại</button><button class="btn primary" id="wiz-create"${w.busy ? " disabled" : ""}><svg class="i"><use href="#i-check"/></svg>${w.busy ? "Đang tạo..." : "Tạo dự án"}</button>`;
-  }
-  $("wiz-body").innerHTML = body; $("wiz-foot").innerHTML = foot;
-  if (w.step === 3 && !w.busy) { const n = $("wiz-name"); if (document.activeElement === document.body) { n.focus(); n.select(); } }
-}
-async function wizCreate() {
-  const w = wiz;
-  if (!w || w.busy) return;
-  w.busy = true; renderWizard();
-  try {
-    const info = await invoke("loc_create", { new: { path: w.path, name: w.name, engine: w.engine || null, style: w.style || null, use_common: w.use_common, dub: w.dub, voice: w.voice, keep_original: w.dub && w.keep && !!w.probe.voiced, src_lang: w.src, dst_lang: w.dst } });
-    closeWizard();
-    locHome = false; locSetInfo(info, true); loadProjSettings();
-    toast(info.total ? `Đã tạo dự án ${info.name} với ${nf(info.total)} câu` : `Đã tạo dự án ${info.name}. Xem tab Dự án để biết cách lấy chữ.`);
-  } catch (e) { w.busy = false; renderWizard(); toast(String(e)); }
-}
-$("wiz").addEventListener("click", (e) => {
-  if (!wiz) return;
-  const id = (e.target.closest("button, a") || {}).id;
-  if (id === "wiz-x" || id === "wiz-cancel") closeWizard();
-  else if (id === "wiz-pick") wizPick();
-  else if (id === "wiz-back") { wiz.step -= 1; wiz.error = ""; renderWizard(); }
-  else if (id === "wiz-next") { wiz.step = 3; renderWizard(); }
-  else if (id === "wiz-create") wizCreate();
-  else if (id === "wiz-open") { const pid = wiz.probe.existing[0]; closeWizard(); openProject(pid); }
-  else if (id === "wiz-hear") hearVoice($("wiz-voice").value, e.target.closest("button"));
-});
-$("wiz").addEventListener("input", (e) => { if (wiz && e.target.id === "wiz-name") wiz.name = e.target.value; });
-$("wiz").addEventListener("change", (e) => {
-  if (!wiz) return;
-  const t = e.target;
-  if (t.id === "wiz-engine") wiz.engine = t.value;
-  else if (t.id === "wiz-style") wiz.style = t.value;
-  else if (t.id === "wiz-common") wiz.use_common = t.checked;
-  else if (t.id === "wiz-dub") wiz.dub = t.checked;
-  else if (t.id === "wiz-voice") wiz.voice = t.value;
-  else if (t.id === "wiz-keep") wiz.keep = t.checked;
-  else if (t.id === "wiz-src") wiz.src = t.value;
-  else if (t.id === "wiz-dst") wiz.dst = t.value;
-  else return;
-  renderWizard();
-});
-$("wiz").addEventListener("keydown", (e) => {
-  if (!wiz) return;
-  if (e.key === "Escape") closeWizard();
-  else if (e.key === "Enter" && e.target.id === "wiz-name") wizCreate();
-});
-$("rail-new").onclick = $("hero-new").onclick = () => openWizard();
-// Kéo thả thư mục game vào cửa sổ: mở tạo dự án với thư mục đó
+// Kéo thả thư mục game hoặc file chạy game vào cửa sổ: thêm game vào màn Bắt đầu và mở ngăn game đó
 listen("tauri://drag-drop", (e) => {
   document.body.classList.remove("dragging");
   const path = (e.payload.paths || [])[0];
   if (!path) return;
-  if (wiz) return wizProbe(path);
-  if (inWork()) return toast("Về màn hình dự án rồi thả thư mục game để tạo dự án mới");
-  openWizard(path);
+  if (inWork()) return toast("Về màn Bắt đầu rồi thả thư mục game để thêm game mới");
+  go("projects"); startAdd(path);
 });
 listen("tauri://drag-enter", () => { if (!inWork()) document.body.classList.add("dragging"); });
 listen("tauri://drag-leave", () => document.body.classList.remove("dragging"));
@@ -2350,6 +2151,7 @@ listen("tauri://drag-leave", () => document.body.classList.remove("dragging"));
 let projSet = null;
 async function loadProjSettings() {
   try { projSet = await rawInvoke("loc_settings"); } catch (e) { projSet = null; }
+  if (window.howChip) howChip();
   if (locInfo) { renderLocAbout(); renderLocStatus(); if (libCat === "terms") renderProjGlossary(); }
 }
 function projSettingsHtml() {

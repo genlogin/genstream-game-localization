@@ -116,3 +116,7 @@ pub fn lab_id_ok(id: &str) -> bool {
 pub fn lab_file_ok(name: &str) -> bool {
     !name.is_empty() && name.len() < 80 && name.ends_with(".wav") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && !name.contains("..")
 }
+
+pub async fn transcribe(_http: &reqwest::Client, _url: &str, _token: &str, _audio: &[u8], _file_name: &str, _lang: &str) -> Result<(String, Vec<(f32, f32, String)>), TranslateError> {
+    Err(off())
+}

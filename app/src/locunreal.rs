@@ -69,6 +69,35 @@ pub fn loc_voice_swap_clear(app: AppHandle, event: String) -> Result<(), String>
     Ok(())
 }
 
+/// Nghe chép lời dùng được không: ưu tiên Whisper trên server giọng riêng của người dùng, không có thì ElevenLabs
+pub(crate) fn stt_ready(app: &AppHandle) -> Result<(), String> {
+    let c = cfg(app);
+    if c.dub.server_url.trim().is_empty() && c.dub.elevenlabs_api_key.trim().is_empty() {
+        return Err("Nghe chép lời cần server giọng riêng (Whisper trên server của bạn) hoặc API key ElevenLabs: nhập ở trang Giọng đọc".into());
+    }
+    Ok(())
+}
+
+/// Chép lời một đoạn tiếng: (toàn văn, các từ kèm mốc thời gian). Đã nối server giọng riêng thì chỉ dùng server, không gửi
+/// tiếng sang ElevenLabs.
+pub(crate) async fn stt(app: &AppHandle, audio: Vec<u8>, kind: &'static str) -> Result<(String, Vec<(f32, f32, String)>), String> {
+    let c = cfg(app);
+    let http = app.state::<AppState>().http.clone();
+    let name = format!("voice.{kind}");
+    if !c.dub.server_url.trim().is_empty() {
+        let (url, token) = (c.dub.server_url.clone(), c.dub.server_token.clone());
+        return rt().spawn(async move { gentrans_core::voiceserver::transcribe(&http, &url, &token, &audio, &name, "en").await }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string());
+    }
+    let key = c.dub.elevenlabs_api_key.trim().to_string();
+    rt().spawn(async move {
+        let w = gentrans_core::voice::transcribe_words(&http, &key, &audio, &name, "").await.map_err(|e| e.to_string())?;
+        let text = w.iter().map(|x| x.2.as_str()).collect::<Vec<_>>().join(" ");
+        Ok((text, w))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Tiếng gốc của một sự kiện thoại, dạng Ogg (để nghe trong Studio)
 #[tauri::command]
 pub async fn loc_voice_original(app: AppHandle, event: String) -> Result<String, String> {
@@ -90,15 +119,10 @@ pub async fn loc_voice_transcribe(app: AppHandle, event: String) -> Result<Strin
     if let Ok(t) = std::fs::read_to_string(&cache) {
         return Ok(t);
     }
-    let c = cfg(&app);
-    let api_key = c.dub.elevenlabs_api_key.trim().to_string();
-    if api_key.is_empty() {
-        return Err("Chưa có API key ElevenLabs (trang Giọng đọc)".into());
-    }
+    stt_ready(&app)?;
     let ev = event.clone();
     let (ogg, kind) = rt().spawn_blocking(move || unreal_voice::original_wem(&root, &key, &ev, unreal_voice::AUTO).and_then(|w| loc::wwise::wem_to_audio(&w))).await.map_err(|e| e.to_string())??;
-    let http = app.state::<AppState>().http.clone();
-    let text = rt().spawn(async move { gentrans_core::voice::transcribe(&http, &api_key, &ogg, &format!("voice.{kind}"), "").await }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    let text = stt(&app, ogg, kind).await?.0;
     if let Some(d) = cache.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -119,7 +143,7 @@ pub struct VoiceMatch {
 }
 
 /// Chữ để đọc thành tiếng: bỏ thẻ định dạng của game, gộp khoảng trắng
-fn speakable(s: &str) -> String {
+pub(crate) fn speakable(s: &str) -> String {
     let mut out = String::new();
     let mut depth = 0;
     for c in s.chars() {
@@ -206,13 +230,9 @@ pub async fn loc_voice_swap_sequence(app: AppHandle, event: String, voice: Strin
     let words: Vec<(f32, f32, String)> = match std::fs::read(&cache).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
         Some(w) => w,
         None => {
-            let api_key = c.dub.elevenlabs_api_key.trim().to_string();
-            if api_key.is_empty() {
-                return Err("Chưa có API key ElevenLabs (trang Giọng đọc)".into());
-            }
+            stt_ready(&app)?;
             let (audio, kind) = rt().spawn_blocking(move || loc::wwise::wem_to_audio(&wem)).await.map_err(|e| e.to_string())??;
-            let h = http.clone();
-            let w = rt().spawn(async move { gentrans_core::voice::transcribe_words(&h, &api_key, &audio, &format!("voice.{kind}"), "").await }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+            let w = stt(&app, audio, kind).await?.1;
             let _ = std::fs::write(&cache, serde_json::to_vec(&w).unwrap_or_default());
             w
         }

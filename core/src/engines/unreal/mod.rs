@@ -9,6 +9,8 @@ pub mod unreal_text;
 pub mod unreal_voice;
 pub mod unreal_diag;
 pub mod wwise;
+pub mod voice_cast;
+pub mod voice_order;
 
 use crate::loc::engine::{BuildCtx, Caps, Engine, GameSpeaker};
 use crate::loc::{Detected, EngineKind, OutFile, Project, Unit};

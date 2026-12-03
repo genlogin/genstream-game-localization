@@ -124,7 +124,11 @@ const SAME_LINE: f32 = 0.55;
 impl Project {
     /// Thay danh sách câu bằng lần quét mới và so với lần trước: câu còn nguyên giữ bản dịch; câu bị game sửa
     /// giữ bản dịch cũ kèm câu gốc cũ để người dịch sửa cho khớp; câu mới để trống; câu bị bỏ ghi vào `gone`.
-    pub fn rescan(&mut self, fresh: Vec<Unit>) -> Scan {
+    pub fn rescan(&mut self, mut fresh: Vec<Unit>) -> Scan {
+        // Câu lấy từ tiếng gốc không nằm trong file chữ của game: lần quét chữ không thấy chúng, giữ nguyên
+        if !fresh.iter().any(super::is_heard) {
+            fresh.extend(self.units.iter().filter(|u| super::is_heard(u)).cloned());
+        }
         let old = std::mem::take(&mut self.units);
         let first = old.is_empty();
         let mut by_pos: HashMap<(&str, &str, &str), usize> = HashMap::new();

@@ -6,7 +6,7 @@
 //!
 //! Thứ tự tin cậy: người làm ghép > chữ nghe ra khớp với câu gốc (kèm thứ tự liền kề) > chưa ghép.
 
-use super::{dub, Project};
+use super::{dub, Project, Unit};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -404,6 +404,79 @@ pub fn stats(p: &Project) -> Stats {
     s
 }
 
+/// Một câu nghe ra từ tiếng gốc, để thêm vào Bảng câu (xem `super::HEARD_FILE`)
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HeardLine {
+    /// `Clip::id` của đoạn tiếng chứa câu
+    pub clip: String,
+    /// Lúc bắt đầu trong đoạn tiếng, mili giây (đoạn phim nhiều câu; 0 = cả đoạn)
+    pub start: u32,
+    pub text: String,
+    /// Người nói ("" = chưa rõ)
+    pub speaker: String,
+}
+
+/// Khoá của câu nghe ra trong Bảng câu
+pub fn heard_key(clip: &str, start: u32) -> String {
+    format!("{clip}@{start:07}")
+}
+
+/// Thêm các câu nghe ra vào Bảng câu của dự án cho những đoạn tiếng chưa ghép chắc với câu thoại nào của game: mỗi câu
+/// thành một câu dịch (file `HEARD_FILE`), người nói ghi như người làm chọn, đoạn tiếng ghép với các câu đó theo thứ tự
+/// (`by = "own"`). Câu đã có (cùng đoạn, cùng lúc bắt đầu) chỉ được cập nhật người nói khi còn trống. Trả về số câu mới.
+pub fn add_heard(p: &mut Project, lines: &[HeardLine]) -> usize {
+    let mut by_clip: BTreeMap<&str, Vec<&HeardLine>> = BTreeMap::new();
+    for l in lines.iter().filter(|l| !l.text.trim().is_empty()) {
+        by_clip.entry(l.clip.as_str()).or_default().push(l);
+    }
+    let known: HashMap<String, usize> = p.units.iter().enumerate().filter(|(_, u)| super::is_heard(u)).map(|(i, u)| (u.key.clone(), i)).collect();
+    let mut added = 0;
+    for (clip, mut ls) in by_clip {
+        if !p.dub.voicemap.clips.iter().any(|c| c.id == clip) {
+            continue;
+        }
+        let m = p.dub.voicemap.matches.get(clip);
+        if m.is_some_and(|m| m.skip || (state(Some(m)) == "ok" && m.by != "own")) {
+            continue;
+        }
+        ls.sort_by_key(|l| l.start);
+        let mut ids = Vec::new();
+        for l in ls {
+            let key = heard_key(clip, l.start);
+            let uid = match known.get(&key) {
+                Some(&i) => dub::unit_id(&p.units[i]),
+                None => {
+                    let u = Unit::new(super::HEARD_FILE, key.clone(), "Lời nghe ra từ tiếng gốc", l.text.trim());
+                    let id = dub::unit_id(&u);
+                    p.units.push(u);
+                    added += 1;
+                    id
+                }
+            };
+            if !l.speaker.is_empty() && p.dub.picks.get(&uid).is_none_or(|k| k.ai || k.speaker.is_empty()) {
+                p.dub.picks.insert(uid.clone(), super::casting::Pick { speaker: l.speaker.clone(), ai: false, conf: 100, why: "Người nói của đoạn tiếng gốc".into() });
+            }
+            ids.push(uid);
+        }
+        let mut it = ids.into_iter();
+        if let Some(first) = it.next() {
+            p.dub.voicemap.matches.insert(clip.to_string(), Match { line: first, more: it.collect(), by: "own".into(), conf: 100, skip: false });
+        }
+    }
+    added
+}
+
+/// Đổi người nói của mọi câu nghe ra trong một đoạn tiếng. Trả về số câu đã đổi.
+pub fn set_heard_speaker(p: &mut Project, clip: &str, speaker: &str) -> usize {
+    let prefix = format!("{clip}@");
+    let ids: Vec<String> = p.units.iter().filter(|u| super::is_heard(u) && u.key.starts_with(&prefix)).map(dub::unit_id).collect();
+    for id in &ids {
+        p.dub.picks.insert(id.clone(), super::casting::Pick { speaker: speaker.to_string(), ai: false, conf: 100, why: "Người làm chọn ở Tiếng gốc".into() });
+    }
+    ids.len()
+}
+
 /// Câu thoại -> đoạn tiếng gốc đã ghép chắc với nó. Phần ghi tiếng của engine dùng bảng này.
 pub fn targets(p: &Project) -> BTreeMap<String, &Clip> {
     let vm = &p.dub.voicemap;
@@ -476,6 +549,16 @@ pub fn speaker_clips(p: &Project) -> Vec<(String, Vec<SampleClip>)> {
         let sp = super::casting::who(p, u).speaker;
         let text = if c.heard.trim().is_empty() { u.src.clone() } else { c.heard.trim().to_string() };
         out.entry(sp).or_default().push(SampleClip { n, name: c.name.clone(), ms: c.ms, text });
+    }
+    // Đoạn chưa ghép với câu thoại: nhóm theo tên nhân vật nằm trong tên sự kiện của game (vd. EVT_psd_zhubajie_01b_...
+    // là Trư Bát Giới), để luyện giọng không cần nghe chép lời. Server tự nghe lại câu mẫu khi tạo giọng.
+    for (n, c) in vm.clips.iter().enumerate() {
+        if vm.matches.get(&c.id).is_some_and(|m| state(Some(m)) == "ok") {
+            continue;
+        }
+        if let Some(who) = event_speaker(&c.name) {
+            out.entry(format!("{who} (theo tên đoạn)")).or_default().push(SampleClip { n, name: c.name.clone(), ms: c.ms, text: c.heard.trim().to_string() });
+        }
     }
     let mut v: Vec<_> = out.into_iter().collect();
     v.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
@@ -689,5 +772,68 @@ mod tests {
         assert_eq!(j[0].line.text, "Ngồi xuống. Núi nhớ.");
         assert_eq!(targets(&p).len(), 2);
         assert_eq!(stats(&p).unvoiced, 4);
+    }
+
+    #[test]
+    fn heard_lines_join_table_and_dub() {
+        let mut p = project();
+        upsert(&mut p, vec![clip("seq", ""), clip("a0", "You have come a long way")], true);
+        auto(&mut p);
+        let l = |start, text: &str, who: &str| HeardLine { clip: "seq".into(), start, text: text.into(), speaker: who.into() };
+        // a0 đã ghép chắc với câu game: không thêm câu nghe ra cho nó
+        let a0 = HeardLine { clip: "a0".into(), start: 0, text: "x".into(), speaker: String::new() };
+        let n = add_heard(&mut p, &[l(4200, "A stone was born.", "Narrator"), l(0, "Long ago,", "Narrator"), a0]);
+        assert_eq!(n, 2);
+        let heard: Vec<_> = p.units.iter().filter(|u| crate::loc::is_heard(u)).collect();
+        assert_eq!(heard.len(), 2);
+        let m = &p.dub.voicemap.matches["seq"];
+        assert_eq!((m.by.as_str(), state(Some(m))), ("own", "ok"));
+        assert_eq!(m.line, format!("{}\t{}", crate::loc::HEARD_FILE, heard_key("seq", 0)));
+        assert_eq!(m.more.len(), 1);
+        assert_eq!(crate::loc::casting::who(&p, heard[0]).speaker, "Narrator");
+        // Thêm lại không nhân đôi câu; đổi người nói theo đoạn
+        assert_eq!(add_heard(&mut p, &[l(0, "Long ago,", "")]), 0);
+        assert_eq!(set_heard_speaker(&mut p, "seq", "Ngộ Không"), 2);
+        assert_eq!(crate::loc::casting::who(&p, &p.units[p.units.len() - 1]).speaker, "Ngộ Không");
+        // Quét lại chữ của game không làm mất câu nghe ra
+        let fresh: Vec<Unit> = p.units.iter().filter(|u| !crate::loc::is_heard(u)).cloned().collect();
+        p.rescan(fresh);
+        assert_eq!(p.units.iter().filter(|u| crate::loc::is_heard(u)).count(), 2);
+    }
+}
+
+/// Tên nhân vật đoán từ tên sự kiện tiếng của game, khi đoạn chỉ có một người nói. Bỏ các phần chung (EVT, voice,
+/// dialogue, mã vùng 2 tới 4 chữ, số thứ tự, kiểu tiếng như atk, hurt); đoạn phim nhiều người nói (`seq`, `mv`) thì
+/// không đoán. Ví dụ `EVT_enm_mgd_yangjian_01_dialogue_001` -> `yangjian`, `DIA_GYCY_TuDi_005` -> `tudi`.
+pub fn event_speaker(name: &str) -> Option<String> {
+    const SKIP: &[&str] = &["evt", "dia", "enm", "npc", "psd", "voice", "dialogue", "vo", "sfx", "fight", "patrol", "ready", "kill", "drink", "suddenly", "hurt", "atk", "attack", "die", "death", "dodge", "jump", "skill", "buff", "light", "mid", "hard", "long", "short", "small", "tail", "rush", "boss", "chat", "talk", "idle", "random"];
+    let raw: Vec<&str> = name.split('_').collect();
+    let low: Vec<String> = raw.iter().map(|p| p.to_ascii_lowercase()).collect();
+    if low.iter().any(|p| matches!(p.as_str(), "seq" | "mv" | "cutscene" | "movie")) || low.iter().any(|p| p.starts_with("mv0")) {
+        return None;
+    }
+    // Mã vùng viết hoa cả chữ (GYCY) hoặc viết thường ngắn (mgd) thì bỏ
+    raw.iter()
+        .zip(&low)
+        .skip(1)
+        .find(|(r, p)| p.len() >= 4 && p.chars().all(|c| c.is_ascii_alphabetic()) && !r.chars().all(|c| c.is_ascii_uppercase()) && !SKIP.contains(&p.as_str()) && !p.starts_with("atk") && !p.starts_with("voice"))
+        .map(|(_, p)| p.clone())
+}
+
+#[cfg(test)]
+mod event_speaker_tests {
+    #[test]
+    fn guesses_from_event_names() {
+        for (n, want) in [
+            ("EVT_enm_mgd_yangjian_01_dialogue_001", Some("yangjian")),
+            ("DIA_GYCY_TuDi_005", Some("tudi")),
+            ("EVT_psd_zhubajie_01b_voice_012", Some("zhubajie")),
+            ("EVT_laohouzi_voice_dialogue_03", Some("laohouzi")),
+            ("EVT_lys_huangmei_voice_20", Some("huangmei")),
+            ("EVT_voice_seq_mgd_start_cpt020_seq010", None),
+            ("EVT_voice_mv05", None),
+        ] {
+            assert_eq!(super::event_speaker(n).as_deref(), want, "{n}");
+        }
     }
 }

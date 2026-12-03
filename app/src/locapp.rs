@@ -152,6 +152,8 @@ pub struct Row {
     addr: Vec<String>,
     /// Dấu của lần quét lại game: 1 = câu mới, 2 = game đã đổi câu gốc
     chg: u8,
+    /// Người nói ("" nếu không phải lời thoại hoặc chưa rõ)
+    speaker: String,
 }
 
 #[derive(Serialize)]
@@ -282,7 +284,7 @@ pub(crate) fn info(p: &Project, s: &LocState) -> Info {
 
 fn row(p: &Project, i: usize) -> Row {
     let u = &p.units[i];
-    Row { i, file: u.file.clone(), ctx: u.ctx.clone(), src: u.src.clone(), dst: u.dst.clone(), st: u.st, missing: loc::missing_codes(p.kind, &u.src, &u.dst), speak: loc::dub::line(p, i).is_some(), ok: u.ok, long: loc::qa::too_long(p.kind, u), addr: loc::address::wrong_in(p, u), chg: u.chg }
+    Row { i, file: u.file.clone(), ctx: u.ctx.clone(), src: u.src.clone(), dst: u.dst.clone(), st: u.st, missing: loc::missing_codes(p.kind, &u.src, &u.dst), speak: loc::dub::line(p, i).is_some(), ok: u.ok, long: loc::qa::too_long(p.kind, u), addr: loc::address::wrong_in(p, u), chg: u.chg, speaker: loc::casting::who(p, u).speaker }
 }
 
 /// Chạy `f` trên dự án đang mở
@@ -370,7 +372,7 @@ pub struct ProbeInfo {
     existing: Option<(String, String)>,
 }
 
-fn find_by_root(root: &std::path::Path) -> Option<Project> {
+pub(crate) fn find_by_root(root: &std::path::Path) -> Option<Project> {
     let dir = loc::projects_dir();
     std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "json")).filter_map(|e| Project::load(&dir, &e.path().file_stem()?.to_string_lossy()).ok()).find(|p| p.root == root)
 }
@@ -404,6 +406,9 @@ pub struct NewProject {
     src_lang: String,
     #[serde(default)]
     dst_lang: String,
+    /// Khoá AES của game Unreal mã hoá gói, người dùng dán ở màn Bắt đầu
+    #[serde(default)]
+    pak_key: String,
 }
 
 /// Mã dự án chưa ai dùng, đặt theo tên
@@ -428,6 +433,7 @@ pub fn loc_create(app: AppHandle, new: NewProject) -> Result<Info, String> {
     p.settings.engine = new.engine;
     p.settings.style = new.style.filter(|s| !s.is_empty());
     p.settings.use_common = new.use_common;
+    p.settings.pak_key = new.pak_key.trim().to_string();
     // Ghi hẳn ngôn ngữ vào dự án, để đổi ngôn ngữ mặc định sau này không làm đổi dự án đã tạo
     let base = app.state::<AppState>().cfg.lock().unwrap().translate.clone();
     p.settings.src_lang = if new.src_lang.is_empty() { base.source_lang } else { new.src_lang };
@@ -446,6 +452,17 @@ pub fn loc_create(app: AppHandle, new: NewProject) -> Result<Info, String> {
     }
     save(&p)?;
     open(&app, p)
+}
+
+/// Lệnh Lưu của menu Tệp: ghi dự án đang mở xuống đĩa ngay (Studio vẫn tự lưu sau mỗi thay đổi)
+#[tauri::command]
+pub fn loc_save(app: AppHandle) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    let s = st.loc.lock().unwrap();
+    match &s.project {
+        Some(p) => save(p),
+        None => Err("Chưa mở dự án nào".into()),
+    }
 }
 
 /// Về màn hình dự án: lưu và đóng dự án đang mở
@@ -592,6 +609,23 @@ pub fn loc_settings(app: AppHandle) -> Result<SettingsInfo, String> {
     settings_info(&app)
 }
 
+/// Lưu cách dịch và dịch vụ dịch của dự án đang mở
+pub(crate) fn set_how(app: &AppHandle, how: loc::how::How, engine: Option<gentrans_core::config::TranslateEngine>) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    let mut s = st.loc.lock().unwrap();
+    if s.running {
+        return Err("Đang dịch, bấm Dừng rồi mới đổi cách dịch".into());
+    }
+    // Dịch vụ dịch đang giữ thiết lập cũ: bỏ để lần sau tạo lại
+    if let Some(t) = s.translator.take() {
+        t.flush();
+    }
+    let p = s.project.as_mut().ok_or("Chưa mở dự án nào")?;
+    p.settings.how = how;
+    p.settings.engine = engine;
+    save(p)
+}
+
 #[tauri::command]
 pub fn loc_set_settings(app: AppHandle, settings: loc::Settings) -> Result<SettingsInfo, String> {
     {
@@ -724,12 +758,15 @@ type Hint = Option<(String, loc::address::Address)>;
 
 /// Cách xưng hô của người nói từng câu (None = không đặt, hoặc chưa chắc ai nói)
 fn hints(p: &Project, idx: &[usize]) -> Vec<Hint> {
+    if !p.settings.how.address {
+        return idx.iter().map(|_| None).collect();
+    }
     idx.iter().map(|&i| p.units.get(i).and_then(|u| loc::address::of(p, u)).map(|(name, a)| (a.note(&name), a.clone()))).collect()
 }
 
 /// Dịch một lô câu: giấu mã của game, dịch, trả mã về chỗ cũ.
 /// `hints` (rỗng, hoặc dài bằng `texts`): các câu cùng một cách xưng hô được dịch chung một lượt kèm chỉ dẫn đó.
-async fn translate_units(tr: &TranslationService, kind: EngineKind, texts: &[String], hints: &[Hint], fresh: bool) -> Vec<Result<Translation, String>> {
+pub(crate) async fn translate_units(tr: &TranslationService, kind: EngineKind, texts: &[String], base: &str, hints: &[Hint], fresh: bool) -> Vec<Result<Translation, String>> {
     let prot: Vec<(String, Vec<String>)> = texts.iter().map(|t| loc::protect(kind, t.trim())).collect();
     let note_of = |i: usize| hints.get(i).and_then(|h| h.as_ref()).map(|h| h.0.as_str()).unwrap_or("");
     let mut groups: Vec<(&str, Vec<usize>)> = Vec::new();
@@ -741,9 +778,11 @@ async fn translate_units(tr: &TranslationService, kind: EngineKind, texts: &[Str
     }
     let mut results: Vec<Option<Result<Translation, gentrans_core::translate::TranslateError>>> = texts.iter().map(|_| None).collect();
     for (note, idx) in groups {
+        // Cách dịch của dự án đi trước, cách xưng hô của người nói đi sau
+        let full = [base, note].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n");
         let plain: Vec<String> = idx.iter().map(|&i| prot[i].0.clone()).collect();
         let mut got = if tr.is_ai() {
-            tr.translate_batch_note(&plain, fresh, note).await
+            tr.translate_batch_note(&plain, fresh, &full).await
         } else if fresh {
             futures_util::future::join_all(plain.iter().map(|t| tr.translate_fresh(t))).await
         } else {
@@ -759,7 +798,7 @@ async fn translate_units(tr: &TranslationService, kind: EngineKind, texts: &[Str
                 .collect();
             if !redo.is_empty() {
                 let again: Vec<String> = redo.iter().map(|&k| plain[k].clone()).collect();
-                for (k, r) in redo.into_iter().zip(tr.translate_batch_note(&again, true, note).await) {
+                for (k, r) in redo.into_iter().zip(tr.translate_batch_note(&again, true, &full).await) {
                     got[k] = r;
                 }
             }
@@ -829,9 +868,9 @@ pub fn loc_start(app: AppHandle, redo: bool, file: Option<String>) -> Result<(),
                 let st = a.state::<AppState>();
                 let s = st.loc.lock().unwrap();
                 let idx: Vec<usize> = chunk.iter().map(|(i, _)| *i).collect();
-                s.project.as_ref().filter(|p| p.id == id).map(|p| hints(p, &idx)).unwrap_or_default()
+                s.project.as_ref().filter(|p| p.id == id).map(|p| (p.settings.how.note(), hints(p, &idx))).unwrap_or_default()
             };
-            let results = translate_units(&translator, kind, &texts, &hint, redo).await;
+            let results = translate_units(&translator, kind, &texts, &hint.0, &hint.1, redo).await;
             let all_failed = results.iter().all(|r| r.is_err());
             let rows = {
                 let st = a.state::<AppState>();
@@ -956,14 +995,14 @@ pub async fn loc_retranslate(app: AppHandle, i: usize) -> Result<Row, String> {
         let st = app.state::<AppState>();
         let s = st.loc.lock().unwrap();
         let p = s.project.as_ref().ok_or("Chưa mở dự án Việt hoá nào")?;
-        (p.units.get(i).ok_or("Không thấy câu này")?.src.clone(), p.kind, s.translator.clone(), hints(p, &[i]))
+        (p.units.get(i).ok_or("Không thấy câu này")?.src.clone(), p.kind, s.translator.clone(), (p.settings.how.note(), hints(p, &[i])))
     };
     let tr = match running {
         Some(t) => t,
         None => Arc::new(new_translator(&cfg(&app), app.state::<AppState>().http.clone())?),
     };
     let (tr2, src2) = (tr.clone(), src.clone());
-    let res = rt().spawn(async move { translate_units(&tr2, kind, &[src2], &hint, true).await.pop() }).await.map_err(|e| e.to_string())?;
+    let res = rt().spawn(async move { translate_units(&tr2, kind, &[src2], &hint.0, &hint.1, true).await.pop() }).await.map_err(|e| e.to_string())?;
     tr.flush();
     let t = res.ok_or("Không dịch được")??;
     let r = with(&app, |p, _| {
@@ -1021,12 +1060,13 @@ pub fn loc_clear_loaders(app: AppHandle) -> Result<Info, String> {
 /// Cài thử bản Việt hoá thẳng vào thư mục game trên máy này (có sao lưu)
 #[tauri::command]
 pub fn loc_install(app: AppHandle) -> Result<String, String> {
-    let n = with(&app, |p, _| {
+    let (n, note) = with(&app, |p, _| {
         let files = loc::build(p)?;
-        installer::apply(&p.root, &p.name, &files)
+        Ok((installer::apply(&p.root, &p.name, &files)?, installer::launch_note(p)))
     })?;
     emit_info(&app);
-    Ok(format!("Đã cài {n} file vào game. File gốc được sao lưu, bấm Gỡ để trả game về như cũ."))
+    let run = note.map(|n| format!(" {n} Cách nhanh: bấm Chơi thử game trong Studio, Studio tự thêm tham số.")).unwrap_or_default();
+    Ok(format!("Đã cài {n} file vào game. File gốc được sao lưu, bấm Gỡ để trả game về như cũ.{run}"))
 }
 
 #[tauri::command]
@@ -1047,6 +1087,88 @@ fn build_pack(app: &AppHandle, version: &str, author: &str, note: &str) -> Resul
     })
 }
 
+/// Một lần xuất bộ cài đã ghi lại (file `<mã dự án>.exports.json` cạnh dự án; không đụng tới file dự án)
+#[derive(Serialize, serde::Deserialize, Clone, Default)]
+pub struct ExportRec {
+    version: String,
+    /// Giây từ 1970
+    time: u64,
+    path: String,
+    bytes: u64,
+    /// Số câu đã dịch và số câu có tiếng lúc xuất
+    lines: usize,
+    voiced: usize,
+    #[serde(default)]
+    exists: bool,
+}
+
+fn exports_file(id: &str) -> PathBuf {
+    loc::projects_dir().join(format!("{id}.exports.json"))
+}
+
+fn exports_read(id: &str) -> Vec<ExportRec> {
+    std::fs::read(exports_file(id)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Ghi một lần xuất vào lịch sử (mới nhất ở đầu, giữ 30 lần). Lỗi ghi lịch sử không làm hỏng lần xuất.
+fn exports_note(app: &AppHandle, path: &std::path::Path, bytes: u64) {
+    let _ = with(app, |p, _| {
+        let mut list = exports_read(&p.id);
+        let voiced = if p.dub.include || p.kind == EngineKind::Unreal { loc::dub::existing(&loc::dub::audio_dir(&loc::projects_dir(), &p.id)).len() } else { 0 };
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        list.insert(0, ExportRec { version: p.pack.version.clone(), time, path: path.to_string_lossy().to_string(), bytes, lines: p.units.iter().filter(|u| !u.dst.is_empty()).count(), voiced, exists: true });
+        list.truncate(30);
+        std::fs::write(exports_file(&p.id), serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    });
+}
+
+#[derive(Serialize)]
+pub struct ExportInfo {
+    history: Vec<ExportRec>,
+    /// Dung lượng tiếng Việt đã tạo (byte): phần nặng nhất của bộ cài có tiếng
+    voice_bytes: u64,
+    /// Game thay tiếng gốc: tổng số đoạn tiếng thoại của game (0 với game khác)
+    voice_lines: usize,
+}
+
+/// Lịch sử các bản đã xuất của dự án đang mở và dung lượng tiếng sẽ đóng vào bộ cài
+#[tauri::command]
+pub fn loc_export_info(app: AppHandle) -> Result<ExportInfo, String> {
+    with(&app, |p, _| {
+        let mut history = exports_read(&p.id);
+        for h in &mut history {
+            h.exists = std::path::Path::new(&h.path).is_file();
+        }
+        let dir = loc::dub::audio_dir(&loc::projects_dir(), &p.id);
+        let swap = p.kind == EngineKind::Unreal;
+        // Game thay tiếng gốc: tiếng Việt nằm ở thư mục con, và số câu thoại có tiếng là số đoạn tiếng gốc không bị bỏ qua
+        let voice_bytes = if swap {
+            let d = dir.join(loc::unreal_voice::SWAP_DIR);
+            std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "mp3")).filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()
+        } else {
+            loc::dub::existing(&dir).iter().filter_map(|f| std::fs::metadata(dir.join(f)).ok()).map(|m| m.len()).sum()
+        };
+        let vm = &p.dub.voicemap;
+        let voice_lines = if swap { vm.clips.iter().filter(|c| loc::voicemap::state(vm.matches.get(&c.id)) != "skip").count() } else { 0 };
+        Ok(ExportInfo { history, voice_bytes, voice_lines })
+    })
+}
+
+/// Mở thư mục chứa một bản đã xuất (chỉ nhận đường dẫn có trong lịch sử của dự án đang mở)
+#[tauri::command]
+pub fn loc_export_reveal(app: AppHandle, path: String) -> Result<(), String> {
+    let known = with(&app, |p, _| Ok(exports_read(&p.id).iter().any(|h| h.path == path)))?;
+    if !known {
+        return Err("Bản này không có trong lịch sử xuất của dự án.".into());
+    }
+    let p = std::path::Path::new(&path);
+    if !p.is_file() {
+        return Err("File bộ cài không còn ở chỗ cũ.".into());
+    }
+    reveal(p);
+    Ok(())
+}
+
 /// Xuất bộ cài `.zip` để gửi cho người chơi
 #[tauri::command]
 pub async fn loc_export(app: AppHandle, version: String, author: String, note: String) -> Result<String, String> {
@@ -1054,7 +1176,8 @@ pub async fn loc_export(app: AppHandle, version: String, author: String, note: S
     let a = app.clone();
     let dst = tauri::async_runtime::spawn_blocking(move || a.dialog().file().add_filter("Bộ cài Việt hoá", &["zip"]).set_file_name(&name).blocking_save_file()).await.map_err(|e| e.to_string())?.ok_or("Đã huỷ")?;
     let path = dst.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(&path, bytes).map_err(|e| format!("Không ghi được file: {e}"))?;
+    std::fs::write(&path, &bytes).map_err(|e| format!("Không ghi được file: {e}"))?;
+    exports_note(&app, &path, bytes.len() as u64);
     reveal(&path);
     Ok(format!("Đã xuất bộ cài {}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))
 }
@@ -1066,7 +1189,8 @@ pub(crate) fn export_to_dir(app: &AppHandle, version: &str, author: &str, note: 
     }
     let (bytes, name) = build_pack(app, version, author, note)?;
     let path = dir.join(name);
-    std::fs::write(&path, bytes).map_err(|e| format!("Không ghi được file: {e}"))?;
+    std::fs::write(&path, &bytes).map_err(|e| format!("Không ghi được file: {e}"))?;
+    exports_note(app, &path, bytes.len() as u64);
     reveal(&path);
     Ok(path)
 }
@@ -1338,7 +1462,8 @@ async fn collect_one(app: &AppHandle, tr: &TranslationService, id: &str, text: S
     if !loc::worth_translating(EngineKind::Unity, &text) || unity::is_language_name(&text) {
         return Ok(text);
     }
-    let t = translate_units(tr, EngineKind::Unity, std::slice::from_ref(&text), &[], false).await.pop().ok_or("Không dịch được")??;
+    let base = app.state::<AppState>().loc.lock().unwrap().project.as_ref().filter(|p| p.id == id).map(|p| p.settings.how.note()).unwrap_or_default();
+    let t = translate_units(tr, EngineKind::Unity, std::slice::from_ref(&text), &base, &[], false).await.pop().ok_or("Không dịch được")??;
     let r = {
         let st = app.state::<AppState>();
         let mut s = st.loc.lock().unwrap();

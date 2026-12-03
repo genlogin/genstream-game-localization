@@ -8,6 +8,7 @@ pub mod direct;
 pub mod dub;
 pub mod engine;
 pub mod fonts;
+pub mod how;
 pub mod installer;
 pub mod compare;
 pub mod qa;
@@ -15,6 +16,7 @@ pub mod desk;
 pub mod deskfx;
 pub mod recfx;
 pub mod recording;
+pub mod shelf;
 pub mod voicemap;
 pub mod wave;
 
@@ -22,7 +24,7 @@ pub mod wave;
 pub use crate::engines::renpy::{renpy, renpy_compiled};
 pub use crate::engines::rpgmaker::{rpgmaker};
 pub use crate::engines::unity::{unity, unity_assets, unity_bundle};
-pub use crate::engines::unreal::{locres, unreal_pak, unreal_iostore, unreal_text, unreal_voice, unreal_diag, wwise};
+pub use crate::engines::unreal::{locres, unreal_pak, unreal_iostore, unreal_text, unreal_voice, unreal_diag, voice_cast, voice_order, wwise};
 pub use crate::engines::plain::{plain, bethesda, souls, xnb, lspk, godot, re_engine};
 
 use regex::Regex;
@@ -35,6 +37,15 @@ pub const VI_FONT: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 pub const VI_FONT_NAME: &str = "gentrans-vi.ttf";
 
 /// Trạng thái một câu (dùng chung với mode File phụ đề)
+/// File giả của những câu lấy từ tiếng gốc (chữ nghe ra từ lời dẫn, đoạn phim): game không có chữ cho chúng. Câu này
+/// được dịch và lồng tiếng như câu thường nhưng không ghi vào file chữ của game.
+pub const HEARD_FILE: &str = "@tieng-goc";
+
+/// Câu lấy từ tiếng gốc (xem `HEARD_FILE`)
+pub fn is_heard(u: &Unit) -> bool {
+    u.file == HEARD_FILE
+}
+
 pub const PENDING: u8 = 0;
 pub const DONE: u8 = 1;
 pub const FROM_MEMORY: u8 = 2;
@@ -181,11 +192,13 @@ pub struct Settings {
     pub src_lang: String,
     /// Ngôn ngữ dịch và lồng tiếng sang (mã trong `config::TARGETS`). Trống: theo thiết lập chung (dự án tạo trước khi có mục này).
     pub dst_lang: String,
+    /// Cách dịch: sắc thái, thể loại, mức thoát ý, tên riêng, lời nhắc riêng
+    pub how: how::How,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { engine: None, style: None, glossary: Default::default(), use_common: true, font: Default::default(), pak_key: String::new(), address: Default::default(), src_lang: String::new(), dst_lang: String::new() }
+        Self { engine: None, style: None, glossary: Default::default(), use_common: true, font: Default::default(), pak_key: String::new(), address: Default::default(), src_lang: String::new(), dst_lang: String::new(), how: Default::default() }
     }
 }
 
@@ -379,8 +392,14 @@ pub struct Probe {
 }
 
 pub fn probe(root: &Path) -> Result<Probe, String> {
+    probe_with(root, "")
+}
+
+/// Như `probe`, với khoá AES người dùng vừa nhập (game Unreal mã hoá gói), để đếm chữ trước khi tạo dự án
+pub fn probe_with(root: &Path, pak_key: &str) -> Result<Probe, String> {
     let d = detect(root)?;
-    let p = Project { id: String::new(), name: d.name.clone(), kind: d.kind, root: d.root.clone(), prefix: d.prefix.clone(), marker: d.marker.clone(), notes: vec![], units: vec![], replace_font: true, loader_zips: vec![], dub: Default::default(), pack: Default::default(), gone: vec![], settings: Default::default() };
+    let mut p = Project { id: String::new(), name: d.name.clone(), kind: d.kind, root: d.root.clone(), prefix: d.prefix.clone(), marker: d.marker.clone(), notes: vec![], units: vec![], replace_font: true, loader_zips: vec![], dub: Default::default(), pack: Default::default(), gone: vec![], settings: Default::default() };
+    p.settings.pak_key = pak_key.trim().to_string();
     let (units, problem) = match extract(&p) {
         Ok(u) => (u, String::new()),
         Err(e) => (vec![], e),
@@ -418,6 +437,14 @@ pub fn build_with(p: &Project, projects: &Path) -> Result<Vec<OutFile>, String> 
     }
     let e = engine::of(p.kind);
     let voiced = if p.dub.include && e.caps().add_voice { dub::ready(p, &dub::audio_dir(projects, &p.id)) } else { vec![] };
+    // Câu lấy từ tiếng gốc không có chỗ trong file chữ của game: chỉ dùng để lồng tiếng
+    let text_only;
+    let p = if p.units.iter().any(is_heard) {
+        text_only = Project { units: p.units.iter().filter(|u| !is_heard(u)).cloned().collect(), ..p.clone() };
+        &text_only
+    } else {
+        p
+    };
     let mut files = e.build(p, &engine::BuildCtx { projects, voiced: &voiced })?;
     if e.caps().content_relative {
         for f in &mut files {

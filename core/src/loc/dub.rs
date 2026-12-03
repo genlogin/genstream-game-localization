@@ -223,6 +223,28 @@ pub fn fnv64(s: &str) -> u64 {
 }
 
 /// Một câu cần tiếng
+/// Câu có đọc thành tiếng Việt được không: bỏ phần trong ngoặc ([ho], (cười)...) mà không còn chữ cái Latin nào
+/// (vd. chữ Hán chưa dịch, chỉ có tiếng động) thì server đọc ra tiếng rỗng. Trả lý do khi không đọc được.
+pub fn unspeakable(text: &str) -> Option<&'static str> {
+    let mut depth = 0i32;
+    let mut latin = false;
+    for c in text.chars() {
+        match c {
+            '[' | '(' | '（' | '【' => depth += 1,
+            ']' | ')' | '）' | '】' => depth = (depth - 1).max(0),
+            _ if depth == 0 && c.is_alphabetic() && (c.is_ascii() || ('\u{00c0}'..='\u{024f}').contains(&c) || ('\u{1e00}'..='\u{1eff}').contains(&c)) => latin = true,
+            _ => {}
+        }
+    }
+    if latin {
+        None
+    } else if text.chars().any(|c| matches!(c as u32, 0x3040..=0x30ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xac00..=0xd7af)) {
+        Some("câu còn chữ Hán/Nhật/Hàn chưa dịch sang tiếng Việt")
+    } else {
+        Some("câu không có chữ để đọc (chỉ có tiếng động hoặc dấu)")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     /// Vị trí câu trong `Project::units`
@@ -546,6 +568,13 @@ pub fn out_files(voiced: &[(Line, Vec<u8>)]) -> Vec<OutFile> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unspeakable_lines() {
+        assert_eq!(super::unspeakable("Đi thôi, đường còn dài."), None);
+        assert!(super::unspeakable("土地公在此").is_some());
+        assert!(super::unspeakable("[coughing] ...").is_some());
+        assert_eq!(super::unspeakable("[ho] Đi thôi"), None);
+    }
     use super::*;
 
     fn project() -> Project {

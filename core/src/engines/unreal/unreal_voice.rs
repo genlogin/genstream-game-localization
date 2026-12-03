@@ -629,6 +629,13 @@ mod seq_tests {
 /// thể bị nghe thành vài mảnh: thử gộp tới `max_merge` mảnh liền nhau (cách nhau dưới 2,5 giây) và nhận cách gộp khớp
 /// nhất. Trả về (lúc bắt đầu, các mã câu, độ khớp) cho phần ghép được và danh sách mảnh không ghép được.
 pub fn match_segments(segs: &[Seg], lines: &[(usize, String)], max_merge: usize, min_score: f32) -> (Vec<(u32, Vec<usize>, f32)>, Vec<Seg>) {
+    let (hits, missed) = match_segment_spans(segs, lines, max_merge, min_score);
+    (hits.into_iter().map(|(s, rows, score)| (s.start, rows, score)).collect(), missed)
+}
+
+/// Như `match_segments` nhưng trả cả đoạn đã gộp (lúc bắt đầu, lúc kết thúc, lời) cho từng phần ghép được: để cắt riêng
+/// tiếng của từng câu ra khỏi đoạn dài.
+pub fn match_segment_spans(segs: &[Seg], lines: &[(usize, String)], max_merge: usize, min_score: f32) -> (Vec<(Seg, Vec<usize>, f32)>, Vec<Seg>) {
     let (mut hits, mut missed) = (Vec::new(), Vec::new());
     let mut i = 0;
     while i < segs.len() {
@@ -649,7 +656,8 @@ pub fn match_segments(segs: &[Seg], lines: &[(usize, String)], max_merge: usize,
         }
         match best.filter(|b| b.2 >= min_score) {
             Some((k, rows, score)) => {
-                hits.push((segs[i].start, rows, score));
+                let text = segs[i..i + k].iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
+                hits.push((Seg { start: segs[i].start, end: segs[i + k - 1].end, text }, rows, score));
                 i += k;
             }
             None => {
@@ -673,5 +681,86 @@ mod merge_tests {
         let (hits, missed) = match_segments(&segs, &lines, 3, 0.55);
         assert_eq!(hits.iter().map(|h| (h.0, h.1.clone())).collect::<Vec<_>>(), vec![(1000, vec![0]), (5000, vec![1]), (9000, vec![2]), (30000, vec![3])]);
         assert_eq!(missed.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Hmm."]);
+    }
+}
+
+/// Độ dài tiếng gốc (mili giây) của nhiều sự kiện cùng lúc: mở các gói của game một lần. Sự kiện không đo được thì
+/// không có trong kết quả.
+pub fn events_ms(root: &Path, key: &str, events: &[String], lang: &str) -> Result<std::collections::HashMap<String, u32>, String> {
+    let mut out = std::collections::HashMap::new();
+    for_each_wem(root, key, events, lang, |name, wem| {
+        if let Some(ms) = wwise::wem_ms(wem) {
+            out.insert(name.to_string(), ms);
+        }
+    })?;
+    Ok(out)
+}
+
+/// Đọc file tiếng gốc (`.wem`, tiếng đầu tiên) của nhiều sự kiện, mở các gói của game một lần, rồi gọi `f(tên sự kiện,
+/// tiếng)` cho từng sự kiện đọc được (thứ tự bất kỳ). Sự kiện không đọc được thì bỏ qua.
+pub fn for_each_wem(root: &Path, key: &str, events: &[String], lang: &str, mut f: impl FnMut(&str, &[u8])) -> Result<(), String> {
+    let (paks, key) = open_all(root, key)?;
+    let lang = &resolve_lang(&paks, lang)[..];
+    let want: std::collections::HashSet<&str> = events.iter().map(String::as_str).collect();
+    // Chỉ mục tên sự kiện -> file .bnk, và id -> file .wem (ưu tiên đúng ngôn ngữ)
+    let mut bnks = std::collections::HashMap::new();
+    let mut wems: std::collections::HashMap<String, (usize, usize)> = Default::default();
+    for (pi, (_, _, pak)) in paks.iter().enumerate() {
+        for (ei, e) in pak.entries.iter().enumerate() {
+            if let Some((l, name)) = event_of(&e.path) {
+                if l == lang && want.contains(name.as_str()) {
+                    bnks.entry(name).or_insert((pi, ei));
+                }
+            } else if let Some(id) = e.path.rsplit('/').next().and_then(|n| n.strip_suffix(".wem")) {
+                let preferred = e.path.contains(&format!("/{lang}/"));
+                match wems.get(id) {
+                    Some(_) if !preferred => {}
+                    _ => {
+                        wems.insert(id.to_string(), (pi, ei));
+                    }
+                }
+            }
+        }
+    }
+    for (name, (pi, ei)) in bnks {
+        let (path, _, pak) = &paks[pi];
+        let Ok(bnk) = pak.read(path, &pak.entries[ei], key.as_ref()) else { continue };
+        let Some(sound) = wwise::sounds(&bnk).ok().and_then(|s| s.into_iter().next()) else { continue };
+        let wem = match wems.get(&sound.source.to_string()) {
+            Some(&(pj, ej)) => paks[pj].2.read(&paks[pj].0, &paks[pj].2.entries[ej], key.as_ref()).ok(),
+            None => wwise::embedded_wem(&bnk, sound.source),
+        };
+        if let Some(w) = wem {
+            f(&name, &w);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod duration_survey {
+    /// Tổng độ dài tiếng thoại theo ngôn ngữ lồng tiếng: `GENTRANS_VOICE_GAME=<thư mục game> GENTRANS_PAK_KEY=..`
+    #[test]
+    fn real_total() {
+        let Ok(root) = std::env::var("GENTRANS_VOICE_GAME") else { return };
+        let key = std::env::var("GENTRANS_PAK_KEY").unwrap_or_default();
+        let root = std::path::Path::new(&root);
+        let names: Vec<String> = super::events(root, &key, super::AUTO).unwrap().into_iter().map(|e| e.name).collect();
+        let ms = super::events_ms(root, &key, &names, super::AUTO).unwrap();
+        let total: u64 = ms.values().map(|&v| v as u64).sum();
+        let mut groups: std::collections::BTreeMap<String, (usize, u64)> = Default::default();
+        for (n, v) in &ms {
+            let g = n.split('_').take(4).collect::<Vec<_>>().join("_");
+            let e = groups.entry(g).or_default();
+            e.0 += 1;
+            e.1 += *v as u64;
+        }
+        let dialogue: u64 = ms.iter().filter(|(n, _)| n.to_lowercase().contains("dia") || n.to_lowercase().contains("dialogue") || n.to_lowercase().contains("seq")).map(|(_, v)| *v as u64).sum();
+        println!("DUR {} sự kiện, đo được {}, tổng {:.1} phút, trong đó thoại/phim {:.1} phút", names.len(), ms.len(), total as f64 / 60000.0, dialogue as f64 / 60000.0);
+        let mut g: Vec<_> = groups.into_iter().collect();
+        g.sort_by_key(|x| std::cmp::Reverse(x.1 .1));
+        for (k, (n, v)) in g.iter().take(15) {
+            println!("  {k}: {n} đoạn, {:.1} phút", *v as f64 / 60000.0);
+        }
     }
 }

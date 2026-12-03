@@ -159,7 +159,8 @@ fn vrow(p: &Project, x: &Ctx, n: usize) -> VRow {
 
 /// Bảng ghép. `filter`: "all" | "ok" | "review" | "none" | "skip". `query`: tìm trong tên đoạn, chữ nghe ra, câu gốc, bản dịch, khoá.
 #[tauri::command]
-pub fn loc_vmap_rows(app: AppHandle, filter: String, query: String, offset: usize) -> Result<VPage, String> {
+/// `order`: "game" xếp theo cốt truyện (hồi, khu, cảnh).
+pub fn loc_vmap_rows(app: AppHandle, filter: String, query: String, offset: usize, order: Option<String>) -> Result<VPage, String> {
     with(&app, |p, s| {
         let x = Ctx::new(p, s.dubbing);
         let q = query.trim().to_lowercase();
@@ -169,7 +170,10 @@ pub fn loc_vmap_rows(app: AppHandle, filter: String, query: String, offset: usiz
                 || r.heard.to_lowercase().contains(&q)
                 || r.line.as_ref().is_some_and(|l| l.src.to_lowercase().contains(&q) || l.dst.to_lowercase().contains(&q) || l.key.to_lowercase().contains(&q))
         };
-        let rows: Vec<VRow> = (0..p.dub.voicemap.clips.len()).map(|n| vrow(p, &x, n)).filter(|r| (filter == "all" || r.state == filter) && hit(r)).collect();
+        let mut rows: Vec<VRow> = (0..p.dub.voicemap.clips.len()).map(|n| vrow(p, &x, n)).filter(|r| (filter == "all" || r.state == filter) && hit(r)).collect();
+        if order.as_deref() == Some("game") {
+            rows.sort_by_cached_key(|r| loc::voice_order::key(&r.name));
+        }
         let total = rows.len();
         Ok(VPage { total, offset, rows: rows.into_iter().skip(offset).take(PAGE).collect(), stats: voicemap::stats(p), fit: p.dub.voicemap.fit, make: x.make() })
     })
@@ -371,7 +375,10 @@ pub fn loc_vmap_make(app: AppHandle) -> Result<(), String> {
         if jobs.is_empty() {
             return Err("Chưa có đoạn tiếng gốc nào ghép chắc với một câu đã dịch. Ghép và dịch trước rồi mới tạo tiếng được.".into());
         }
-        let todo: Vec<voicemap::Job> = jobs.into_iter().filter(|j| !voicemap::is_made(&dir, &made, j)).collect();
+        let mut todo: Vec<voicemap::Job> = jobs.into_iter().filter(|j| !voicemap::is_made(&dir, &made, j)).collect();
+        // Tạo từ đầu game trở đi, để dừng giữa chừng thì phần đầu game đã có tiếng
+        let names: HashMap<usize, String> = p.dub.voicemap.clips.iter().enumerate().map(|(n, c)| (n, c.name.clone())).collect();
+        todo.sort_by_cached_key(|j| loc::voice_order::key(names.get(&j.n).map_or("", String::as_str)));
         if todo.is_empty() {
             return Err("Mọi đoạn đã ghép đều có tiếng Việt rồi".into());
         }
@@ -390,10 +397,18 @@ pub fn loc_vmap_make(app: AppHandle) -> Result<(), String> {
     emit_info(&app);
     let a = app.clone();
     rt().spawn(async move {
+        // Lỗi của riêng một câu (chữ chưa dịch, server từ chối câu đó) thì bỏ qua câu đó và làm tiếp; chỉ dừng cả lượt khi
+        // nhiều câu liền nhau gặp lỗi kiểu server hỏng (mất kết nối, lỗi 5xx), để khỏi gửi tiếp vào server đang chết.
         let (mut made, mut failed, mut streak, mut error) = (0usize, 0usize, 0usize, String::new());
         for j in todo {
-            if cancel.load(Ordering::Relaxed) || streak >= 3 {
+            if cancel.load(Ordering::Relaxed) || streak >= 5 {
                 break;
+            }
+            if let Some(why) = dub::unspeakable(&j.line.text) {
+                failed += 1;
+                error = format!("Bỏ qua đoạn {}: {why}", j.target);
+                emit_info(&a);
+                continue;
             }
             match crate::locdub::render(&http, &c, &id, &j.line).await.and_then(|audio| store(&id, &j, &audio)) {
                 Ok(()) => {
@@ -402,8 +417,10 @@ pub fn loc_vmap_make(app: AppHandle) -> Result<(), String> {
                 }
                 Err(e) => {
                     failed += 1;
-                    streak += 1;
-                    error = e;
+                    if server_down(&e) {
+                        streak += 1;
+                    }
+                    error = format!("Đoạn {}: {e}", j.target);
                 }
             }
             emit_info(&a);
@@ -425,6 +442,12 @@ pub fn loc_vmap_make(app: AppHandle) -> Result<(), String> {
         let _ = a.emit("loc-dub-done", serde_json::json!({ "made": made, "failed": failed, "stopped": stopped, "error": if failed > 0 { error } else { String::new() } }));
     });
     Ok(())
+}
+
+/// Lỗi cho thấy server hỏng chung (không phải lỗi riêng một câu)
+fn server_down(e: &str) -> bool {
+    let e = e.to_lowercase();
+    ["lỗi mạng", "error sending request", "connection", "timed out", "hết giờ", " 500", " 502", " 503", " 504", "cuda", "out of memory"].iter().any(|k| e.contains(k))
 }
 
 /// Nghe tiếng Việt của một đoạn: có rồi thì trả luôn, chưa có thì tạo. `fresh`: tạo lại dù đã có.
@@ -486,6 +509,8 @@ pub struct ListenPlan {
     cached: usize,
     /// Lý do chưa chạy được ("" = chạy được)
     problem: String,
+    /// Nơi nghe chép lời: "server" (Whisper trên server giọng riêng) hoặc "elevenlabs"
+    via: String,
 }
 
 fn listen_names(app: &AppHandle, ns: &[usize]) -> Result<(String, Vec<(usize, String)>), String> {
@@ -505,12 +530,13 @@ pub fn loc_vmap_listen_plan(app: AppHandle, ns: Vec<usize>) -> Result<ListenPlan
     let cached = names.iter().filter(|(_, name)| dir.join(format!("{name}.en.txt")).is_file()).count();
     let problem = if names.is_empty() {
         "Không có đoạn nào để nghe".to_string()
-    } else if cached < names.len() && cfg(&app).dub.elevenlabs_api_key.trim().is_empty() {
-        "Nghe chép lời dùng ElevenLabs: chưa nhập API key (trang Giọng đọc ở màn hình chính)".to_string()
+    } else if cached < names.len() && crate::locunreal::stt_ready(&app).is_err() {
+        "Nghe chép lời cần server giọng riêng (Whisper trên server của bạn) hoặc API key ElevenLabs: nhập ở trang Giọng đọc".to_string()
     } else {
         String::new()
     };
-    Ok(ListenPlan { clips: names.len(), cached, problem })
+    let via = if cfg(&app).dub.server_url.trim().is_empty() { "elevenlabs" } else { "server" };
+    Ok(ListenPlan { clips: names.len(), cached, problem, via: via.into() })
 }
 
 #[derive(Serialize, Clone, Default)]

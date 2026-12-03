@@ -59,6 +59,7 @@ pub fn matches(p: &Project, u: &Unit, filter: &str, mixed: &HashSet<String>) -> 
         "mixed" => !u.dst.is_empty() && mixed.contains(&u.src),
         "same" => !u.dst.is_empty() && u.dst == u.src,
         "review" => !u.dst.is_empty() && !u.ok,
+        "ok" => u.ok,
         "new" => u.chg == super::compare::NEW,
         "changed" => u.chg == super::compare::CHANGED,
         _ => true,

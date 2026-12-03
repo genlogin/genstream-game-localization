@@ -45,6 +45,7 @@ pub enum Translator {
     /// Cổng chung kiểu OpenAI (Ollama, LM Studio, OpenAI, DeepSeek, OpenRouter...)
     OpenAi { base_url: String, api_key: String, model: String, style: String },
     Claude { api_key: String, model: String, style: String },
+    Deepseek { api_key: String, model: String, style: String },
 }
 
 /// Một việc gửi cho engine: dịch câu, hoặc soát lại bản dịch nháp
@@ -250,6 +251,7 @@ pub fn review_reasons(src: &str, out: &str, terms: &[String], langs: &Langs) -> 
 const GOOGLE_URL: &str = "https://translate.googleapis.com/translate_a/single";
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 const GROQ_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
+const DEEPSEEK_URL: &str = "https://api.deepseek.com/v1/chat/completions";
 const CLAUDE_URL: &str = "https://api.anthropic.com/v1/messages";
 
 const GEMINI_PROMPT: &str = "Bạn là người dịch phụ đề game từ {SRC} sang {DST}.
@@ -270,12 +272,13 @@ impl Translator {
             Self::Backend { .. } => "backend",
             Self::OpenAi { .. } => "openai",
             Self::Claude { .. } => "claude",
+            Self::Deepseek { .. } => "deepseek",
         }
     }
 
     /// Engine AI dùng lời nhắc (soát lại được, hiểu phong cách)
     pub fn is_ai(&self) -> bool {
-        matches!(self, Self::Gemini { .. } | Self::Groq { .. } | Self::OpenAi { .. } | Self::Claude { .. })
+        matches!(self, Self::Gemini { .. } | Self::Groq { .. } | Self::OpenAi { .. } | Self::Claude { .. } | Self::Deepseek { .. })
     }
 
     /// Nhận được ảnh khung hình
@@ -285,7 +288,7 @@ impl Translator {
 
     fn style(&self) -> &str {
         match self {
-            Self::Gemini { style, .. } | Self::Groq { style, .. } | Self::OpenAi { style, .. } | Self::Claude { style, .. } => style,
+            Self::Gemini { style, .. } | Self::Groq { style, .. } | Self::OpenAi { style, .. } | Self::Claude { style, .. } | Self::Deepseek { style, .. } => style,
             _ => "",
         }
     }
@@ -336,7 +339,7 @@ impl Translator {
                 for client in ["dict-chrome-ex", "gtx"] {
                     let res: Result<Value, reqwest::Error> = async {
                         http.get(GOOGLE_URL)
-                            .query(&[("client", client), ("sl", langs.src.as_str()), ("tl", langs.dst.as_str()), ("dt", "t"), ("q", text)])
+                            .query(&[("client", client), ("sl", google_src(&langs.src, text)), ("tl", langs.dst.as_str()), ("dt", "t"), ("q", text)])
                             .timeout(Duration::from_secs(4))
                             .send()
                             .await?
@@ -423,6 +426,7 @@ impl Translator {
                 parse_gemini(&v)
             }
             Self::Groq { api_key, model, .. } => openai_chat(http, GROQ_URL, api_key, model, prompt, None, secs, max_tokens, "Groq").await,
+            Self::Deepseek { api_key, model, .. } => openai_chat(http, DEEPSEEK_URL, api_key, model, prompt, None, secs, max_tokens, "DeepSeek").await,
             Self::OpenAi { base_url, api_key, model, .. } => {
                 let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
                 // Model chạy trên máy (Ollama, LM Studio) lần đầu nạp model có thể chậm
@@ -562,14 +566,42 @@ fn need_key(key: &str, name: &str) -> Result<String, TranslateError> {
     }
 }
 
+/// Khoá DeepSeek: ô riêng, hoặc khoá đã nhập ở cổng OpenAI khi cổng đó đang chọn mẫu DeepSeek (cách cũ)
+fn deepseek_key(t: &TranslateSettings) -> String {
+    if !t.deepseek_api_key.trim().is_empty() {
+        t.deepseek_api_key.clone()
+    } else if t.openai_preset == "deepseek" {
+        t.openai_api_key.clone()
+    } else {
+        String::new()
+    }
+}
+
+/// Ngôn ngữ gốc gửi Google cho một câu: bản chữ của game có khi lẫn câu chữ Hán, kana hay Hangul (vd. bản tiếng Anh của
+/// Black Myth: Wukong giữ nguyên lời Trung ở vài đoạn). Câu như vậy mà ngôn ngữ gốc đặt là ngôn ngữ chữ Latin thì Google
+/// trả lại nguyên văn, nên để Google tự nhận diện.
+pub fn google_src<'a>(src: &'a str, text: &str) -> &'a str {
+    if matches!(src, "auto" | "ja" | "ko") || src.starts_with("zh") {
+        return src;
+    }
+    let (mut cjk, mut letters) = (0usize, 0usize);
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        letters += 1;
+        if matches!(c as u32, 0x3040..=0x30ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xac00..=0xd7af | 0xf900..=0xfaff) {
+            cjk += 1;
+        }
+    }
+    if letters > 0 && cjk * 3 >= letters { "auto" } else { src }
+}
+
 /// "Tự chọn": engine tốt nhất trong số đã nhập key.
 /// Tiếng Việt: Claude và Gemini giữ giọng và xưng hô tốt nhất, rồi tới model qua cổng OpenAI có key, Groq, DeepL, cuối cùng Google.
 pub fn resolve_auto(t: &TranslateSettings) -> TranslateEngine {
     let has = |k: &str| !k.trim().is_empty();
     let order: &[TranslateEngine] = if t.target_lang == "vi" {
-        &[TranslateEngine::Claude, TranslateEngine::Gemini, TranslateEngine::Openai, TranslateEngine::Groq, TranslateEngine::Deepl]
+        &[TranslateEngine::Claude, TranslateEngine::Gemini, TranslateEngine::Deepseek, TranslateEngine::Openai, TranslateEngine::Groq, TranslateEngine::Deepl]
     } else {
-        &[TranslateEngine::Deepl, TranslateEngine::Claude, TranslateEngine::Gemini, TranslateEngine::Openai, TranslateEngine::Groq]
+        &[TranslateEngine::Deepl, TranslateEngine::Claude, TranslateEngine::Gemini, TranslateEngine::Deepseek, TranslateEngine::Openai, TranslateEngine::Groq]
     };
     order
         .iter()
@@ -577,6 +609,7 @@ pub fn resolve_auto(t: &TranslateSettings) -> TranslateEngine {
         .find(|e| match e {
             TranslateEngine::Claude => has(&t.claude_api_key),
             TranslateEngine::Gemini => has(&t.gemini_api_key),
+            TranslateEngine::Deepseek => has(&deepseek_key(t)),
             TranslateEngine::Openai => has(&t.openai_api_key),
             TranslateEngine::Groq => has(&t.groq_api_key),
             TranslateEngine::Deepl => has(&t.deepl_api_key),
@@ -596,6 +629,10 @@ pub fn translator_for(cfg: &Config, engine: TranslateEngine) -> Result<Translato
         TranslateEngine::Deepl => Translator::Deepl { api_key: need_key(&t.deepl_api_key, "DeepL")? },
         TranslateEngine::Backend => Translator::Backend { base_url: cfg.backend.url.clone() },
         TranslateEngine::Claude => Translator::Claude { api_key: need_key(&t.claude_api_key, "Claude")?, model: t.claude_model.clone(), style: t.style.clone() },
+        TranslateEngine::Deepseek => {
+            let model = if t.deepseek_model.trim().is_empty() { "deepseek-chat" } else { t.deepseek_model.trim() };
+            Translator::Deepseek { api_key: need_key(&deepseek_key(t), "DeepSeek")?, model: model.to_string(), style: t.style.clone() }
+        }
         TranslateEngine::Openai => {
             let base = t.openai_base_url.trim();
             if base.is_empty() || t.openai_model.trim().is_empty() {
@@ -901,6 +938,13 @@ impl Drop for TranslationService {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn google_src_detects_cjk_lines() {
+        assert_eq!(super::google_src("en", "孙悟空，你在哪里"), "auto");
+        assert_eq!(super::google_src("en", "Wukong said 走"), "en");
+        assert_eq!(super::google_src("zh-CN", "孙悟空"), "zh-CN");
+        assert_eq!(super::google_src("en", "123 ..."), "en");
+    }
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

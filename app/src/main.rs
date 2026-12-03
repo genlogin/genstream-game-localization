@@ -5,13 +5,18 @@ mod library;
 mod locapp;
 mod loccast;
 mod locfont;
+mod lochow;
+mod locsay;
 mod locvmap;
+mod locsrc;
+mod locvault;
 mod locdub;
 mod locvlab;
 mod locdesk;
 mod locdirect;
 mod locrec;
 mod locunreal;
+mod locshelf;
 mod mcp;
 mod mcptools;
 
@@ -51,6 +56,7 @@ fn engine_label(e: TranslateEngine) -> &'static str {
         TranslateEngine::Backend => "Backend AI local",
         TranslateEngine::Openai => "OpenAI / Ollama",
         TranslateEngine::Claude => "Claude AI",
+        TranslateEngine::Deepseek => "DeepSeek",
         TranslateEngine::Auto => "Tự chọn",
     }
 }
@@ -224,6 +230,14 @@ fn main() {
             library::memory_delete,
             locapp::loc_list,
             locapp::loc_probe,
+            locapp::loc_save,
+            locshelf::shelf_get,
+            locshelf::shelf_scan,
+            locshelf::shelf_add,
+            locshelf::shelf_remove,
+            locshelf::shelf_cover,
+            locshelf::shelf_reveal,
+            locshelf::shelf_check,
             locapp::loc_pick_folder,
             locapp::loc_create,
             locapp::loc_open,
@@ -247,6 +261,8 @@ fn main() {
             locapp::loc_install,
             locapp::loc_uninstall,
             locapp::loc_export,
+            locapp::loc_export_info,
+            locapp::loc_export_reveal,
             locapp::loc_reveal,
             locapp::loc_collect,
             locapp::loc_detail,
@@ -262,6 +278,15 @@ fn main() {
             locapp::loc_borrow,
             locfont::loc_fonts,
             locfont::loc_font_set,
+            lochow::loc_how,
+            lochow::loc_how_set,
+            lochow::loc_how_prompt,
+            lochow::loc_how_try,
+            locsay::loc_say_rows,
+            locsay::loc_say_measure,
+            locsay::loc_say_ok,
+            locsay::loc_say_ok_rest,
+            locsay::loc_say_try,
             locvmap::loc_vmap_rows,
             locvmap::loc_vmap_detail,
             locvmap::loc_vmap_set,
@@ -331,6 +356,25 @@ fn main() {
             locvlab::vlab_usage,
             locvlab::vlab_pick_files,
             locvlab::vlab_internal_used,
+            locvlab::cast::vlab_cast_status,
+            locvlab::cast::vlab_cast_stop,
+            locvlab::cast::vlab_cast_build,
+            locvlab::cast::vlab_cast_train,
+            locvlab::cast::vlab_cast_rename,
+            locvlab::cast::vlab_cast_group,
+            locvlab::cast::vlab_cast_clip,
+            locvlab::cast::vlab_cast_pick,
+            locvlab::cast::vlab_cast_approve,
+            locvlab::cast::vlab_cast_unapprove,
+            locvlab::cast::vlab_cast_wav,
+            locsrc::loc_src_rows,
+            locsrc::loc_src_detail,
+            locsrc::loc_src_add_heard,
+            locsrc::loc_src_speaker,
+            locsrc::loc_src_skip,
+            locvault::vault_list,
+            locvault::vault_use,
+            locvault::vault_remove,
             locrec::rec_rows,
             locrec::rec_line,
             locrec::rec_save,

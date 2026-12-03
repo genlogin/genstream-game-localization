@@ -56,6 +56,42 @@ fn list(v: &[String], max: usize) -> String {
     s
 }
 
+/// Khoá AES của một game: có cần không, khoá đang nhập đúng hay sai
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct KeyState {
+    /// `none`: game không mã hoá, `need`: cần khoá mà chưa nhập, `wrong`: khoá sai hoặc viết sai dạng, `ok`: khoá đúng
+    pub state: &'static str,
+    /// Số gói .pak mở được và tổng số gói
+    pub opened: usize,
+    pub total: usize,
+    /// Lý do, khi khoá viết sai dạng
+    pub detail: String,
+}
+
+/// Thử mở mục lục các gói .pak của game với khoá `key` (trống: chưa có khoá). Chỉ đọc mục lục nên nhanh.
+pub fn key_state(root: &Path, key: &str) -> KeyState {
+    let rels = locres::game_paks_by_priority(root);
+    let mut k = KeyState { state: "none", total: rels.len(), ..Default::default() };
+    let key_bytes = match key.trim() {
+        "" => None,
+        t => match parse_key(t) {
+            Ok(b) => Some(b),
+            Err(e) => return KeyState { state: "wrong", detail: e, ..k },
+        },
+    };
+    let (mut need, mut wrong) = (0, 0);
+    for rel in &rels {
+        match Pak::open(&root.join(rel), key_bytes.as_ref()) {
+            Ok(_) => k.opened += 1,
+            Err(e) if e.contains("cần nhập khoá") => need += 1,
+            Err(e) if e.to_lowercase().contains("khoá aes không đúng") => wrong += 1,
+            Err(_) => {}
+        }
+    }
+    k.state = if wrong > 0 { "wrong" } else if need > 0 { "need" } else if key_bytes.is_some() && k.opened > 0 { "ok" } else { "none" };
+    k
+}
+
 /// Chẩn đoán game ở `root`. `key`: khoá AES người dùng đã nhập (chuỗi hex), trống nếu chưa có.
 pub fn diagnose(root: &Path, key: &str) -> Diagnosis {
     let mut d = Diagnosis { launch_arg: locres::SIGNED_LAUNCH_ARG.to_string(), ..Default::default() };

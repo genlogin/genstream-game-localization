@@ -177,6 +177,17 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// Game cần tham số chạy riêng thì mới nạp bản Việt hoá (vd. game Unreal ký từng gói .pak cần -fileopenlog).
+/// Trả lời dặn người chơi, hoặc None.
+pub fn launch_note(p: &Project) -> Option<String> {
+    if p.kind == super::EngineKind::Unreal && super::locres::signed_paks(&p.root) {
+        let a = super::locres::SIGNED_LAUNCH_ARG;
+        Some(format!("Game này chỉ nạp bản Việt hoá khi mở kèm tham số {a}. Trong Steam: bấm chuột phải vào game, chọn Properties, mục General, ô Launch Options, gõ {a}. Thiếu tham số này thì game vẫn hiện tiếng Anh dù đã cài đúng."))
+    } else {
+        None
+    }
+}
+
 fn readme(p: &Project) -> String {
     let m = &p.pack;
     let mut head = String::new();
@@ -190,9 +201,10 @@ fn readme(p: &Project) -> String {
         head.push_str(&format!("\r\n{}\r\n", m.note.trim().replace("\r\n", "\n").replace('\n', "\r\n")));
     }
     format!(
-        "BẢN VIỆT HOÁ: {name}\r\n{head}\r\nCÀI\r\n- Windows: bấm đúp file Cai-Viet-hoa.bat. Bộ cài tự tìm game trong Steam; không thấy thì hỏi thư mục cài game.\r\n- macOS, Linux: bấm đúp cai-viet-hoa.command (macOS lần đầu: bấm chuột phải, chọn Open).\r\n- Giải nén cả thư mục này ra trước khi chạy, đừng chạy thẳng trong file zip.\r\n\r\nGỠ\r\n- Windows: Go-Viet-hoa.bat. macOS, Linux: go-viet-hoa.command.\r\n- File gốc của game được sao lưu trong thư mục _gentrans_backup nằm trong thư mục game.\r\n\r\nLƯU Ý\r\n- Game cập nhật có thể ghi đè bản Việt hoá: chạy lại bộ cài.\r\n- Không dùng cho game online có chống gian lận (anti-cheat): sửa file game có thể bị khoá tài khoản.\r\n- Bộ cài chỉ chứa chữ đã dịch, font, tiếng lồng (nếu có) và công cụ nạp bản dịch; bạn cần có game bản quyền.\r\n\r\nTạo bằng Genstream Studio.\r\n",
+        "BẢN VIỆT HOÁ: {name}\r\n{head}{run}\r\nCÀI\r\n- Windows: bấm đúp file Cai-Viet-hoa.bat. Bộ cài tự tìm game trong Steam; không thấy thì hỏi thư mục cài game.\r\n- macOS, Linux: bấm đúp cai-viet-hoa.command (macOS lần đầu: bấm chuột phải, chọn Open).\r\n- Giải nén cả thư mục này ra trước khi chạy, đừng chạy thẳng trong file zip.\r\n\r\nGỠ\r\n- Windows: Go-Viet-hoa.bat. macOS, Linux: go-viet-hoa.command.\r\n- File gốc của game được sao lưu trong thư mục _gentrans_backup nằm trong thư mục game.\r\n\r\nLƯU Ý\r\n- Game cập nhật có thể ghi đè bản Việt hoá: chạy lại bộ cài.\r\n- Không dùng cho game online có chống gian lận (anti-cheat): sửa file game có thể bị khoá tài khoản.\r\n- Bộ cài chỉ chứa chữ đã dịch, font, tiếng lồng (nếu có) và công cụ nạp bản dịch; bạn cần có game bản quyền.\r\n\r\nTạo bằng Genstream Studio.\r\n",
         name = p.name,
-        head = head
+        head = head,
+        run = launch_note(p).map(|n| format!("\r\nQUAN TRỌNG KHI MỞ GAME\r\n- {n}\r\n")).unwrap_or_default()
     )
 }
 

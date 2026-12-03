@@ -234,6 +234,8 @@ pub enum TranslateEngine {
     Openai,
     /// Claude (Anthropic)
     Claude,
+    /// DeepSeek (cổng kiểu OpenAI, trả phí theo lượng chữ, rẻ)
+    Deepseek,
     /// Tự chọn engine tốt nhất trong số đã nhập key, theo ngôn ngữ dịch sang
     Auto,
 }
@@ -272,6 +274,8 @@ pub struct TranslateSettings {
     pub openai_model: String,
     pub claude_api_key: String,
     pub claude_model: String,
+    pub deepseek_api_key: String,
+    pub deepseek_model: String,
     /// Gửi kèm ảnh khung hình cho AI để hiểu ngữ cảnh (Gemini, Claude, OpenAI và model có thị giác)
     pub vision: bool,
     /// Tự soát lại: câu dịch nghi sai (sót thuật ngữ, chưa dịch, quá dài/ngắn) được AI xem lại một lượt
@@ -350,6 +354,8 @@ impl Default for TranslateSettings {
             openai_model: OPENAI_PRESETS[0].3.into(),
             claude_api_key: String::new(),
             claude_model: "claude-haiku-5-5".into(),
+            deepseek_api_key: String::new(),
+            deepseek_model: "deepseek-chat".into(),
             vision: false,
             reflect: false,
         }
